@@ -1,0 +1,1236 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>三阶·吉羊锁 | 2027羊年六面拼图</title>
+    <style>
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        html, body {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            overflow: hidden; background-color: #120c0a;
+            font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+            user-select: none; -webkit-user-select: none;
+            touch-action: none;
+        }
+
+        #ui {
+            position: absolute; top: 18px; left: 18px;
+            pointer-events: none; z-index: 10;
+        }
+        .badge-2027 {
+            display: inline-block;
+            background: linear-gradient(90deg, #c7322e, #ef8633);
+            color: #fffaf0; font-size: 11px; font-weight: bold;
+            padding: 3px 9px; border-radius: 6px; letter-spacing: 1px;
+            margin-bottom: 6px; box-shadow: 0 2px 10px rgba(199, 50, 46, 0.45);
+        }
+        h1 {
+            margin: 0; color: #f6ebd9; letter-spacing: 3px; font-size: 24px; font-weight: bold;
+            text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
+            border-bottom: 1px solid rgba(246, 235, 217, 0.25); padding-bottom: 4px;
+        }
+        .subtitle { font-size: 11px; color: #cbb89d; margin: 5px 0 2px 0; letter-spacing: 1px; }
+        .author { margin: 0; font-size: 11px; color: #f3cb46; letter-spacing: 1px; }
+
+        /* 原图6色指示点 */
+        .color-legend { display: flex; gap: 6px; margin-top: 8px; }
+        .legend-dot {
+            width: 10px; height: 10px; border-radius: 3px;
+            border: 1px solid rgba(255,255,255,0.35);
+        }
+
+        #stats-box {
+            position: absolute; top: 18px; right: 18px; z-index: 10; pointer-events: none;
+            text-align: right; padding: 8px 12px;
+            border: 1px solid rgba(243, 203, 70, 0.35);
+            border-radius: 10px; background: rgba(24, 16, 14, 0.78);
+            backdrop-filter: blur(8px);
+        }
+        #timer-display {
+            color: #f3cb46; font-size: 20px; font-weight: bold;
+            font-variant-numeric: tabular-nums; letter-spacing: 1px;
+        }
+        #step-display { color: #d6c5ae; font-size: 12px; margin-top: 2px; }
+
+        #toast {
+            position: absolute; top: 108px; left: 50%; transform: translateX(-50%);
+            background: rgba(30, 20, 18, 0.92); border: 1px solid rgba(243, 203, 70, 0.5);
+            color: #f6ebd9; font-size: 12px; padding: 7px 16px; border-radius: 20px;
+            pointer-events: none; z-index: 25; opacity: 0; transition: opacity 0.3s;
+            white-space: nowrap; box-shadow: 0 6px 20px rgba(0,0,0,0.5);
+        }
+        #toast.show { opacity: 1; }
+
+        .controls {
+            position: absolute; bottom: 28px; width: 100%;
+            display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; padding: 0 12px;
+            pointer-events: auto; z-index: 20;
+        }
+        button {
+            background: rgba(28, 19, 17, 0.92); backdrop-filter: blur(10px);
+            border: 1px solid #7d6248; color: #f6ebd9;
+            padding: 10px 15px; font-size: 13px; border-radius: 22px;
+            cursor: pointer; transition: 0.2s; letter-spacing: 1px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.5); outline: none; font-weight: bold;
+            display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+        }
+        button:active { transform: scale(0.95); }
+        button.primary-btn {
+            background: linear-gradient(135deg, #c7322e, #8f1d1a);
+            border-color: #f3cb46; color: #fffaf0;
+        }
+
+        #sound-menu {
+            position: absolute; bottom: 86px; left: 50%;
+            transform: translateX(-50%) scale(0);
+            background: rgba(28, 19, 17, 0.98);
+            border: 1px solid #7d6248; padding: 10px; border-radius: 14px;
+            display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+            transition: 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            pointer-events: auto; width: 310px; z-index: 30;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.9); transform-origin: bottom center;
+        }
+        #sound-menu.open { transform: translateX(-50%) scale(1); }
+        .sound-item {
+            background: #1a110f; padding: 9px 4px; border-radius: 8px;
+            text-align: center; color: #cbb89d; font-size: 12px;
+            cursor: pointer; border: 1px solid transparent;
+        }
+        .sound-item.active { background: #c7322e; color: #fff; border-color: #f3cb46; }
+
+        #victory-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            pointer-events: none; opacity: 0; transition: opacity 0.4s ease; z-index: 50;
+            background: radial-gradient(circle at center, rgba(45, 16, 14, 0.92), rgba(10, 6, 5, 0.97));
+            padding: 20px;
+        }
+        #victory-overlay.show { opacity: 1; pointer-events: auto; }
+        .poster-card {
+            width: 100%; max-width: 330px;
+            border: 2px solid #f3cb46; border-radius: 18px;
+            background: linear-gradient(160deg, #33100e 0%, #170a09 100%);
+            padding: 24px 20px; text-align: center;
+            box-shadow: 0 0 45px rgba(243, 203, 70, 0.3);
+            margin-bottom: 20px;
+        }
+        .poster-tag {
+            font-size: 12px; color: #f3cb46; letter-spacing: 2px;
+            border: 1px solid rgba(243, 203, 70, 0.5); display: inline-block;
+            padding: 3px 12px; border-radius: 20px; margin-bottom: 12px;
+        }
+        .win-text {
+            font-size: 36px; font-weight: bold; color: #f6ebd9;
+            text-shadow: 0 0 20px rgba(243, 203, 70, 0.5); letter-spacing: 5px;
+            margin: 6px 0 10px 0;
+        }
+        .blessing-text {
+            font-size: 15px; color: #f3cb46; letter-spacing: 2px;
+            padding: 10px 0; margin: 10px 0 16px 0;
+            border-top: 1px dashed rgba(243, 203, 70, 0.35);
+            border-bottom: 1px dashed rgba(243, 203, 70, 0.35);
+        }
+        .poster-stats { display: flex; justify-content: space-around; margin-bottom: 14px; }
+        .stat-col span { display: block; font-size: 11px; color: #cbb89d; }
+        .stat-col strong { font-size: 20px; color: #f3cb46; font-variant-numeric: tabular-nums; }
+        .poster-footer { font-size: 11px; color: #a89279; letter-spacing: 1px; }
+    </style>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/TrackballControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/geometries/RoundedBoxGeometry.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tween.js/18.6.4/tween.umd.js"></script>
+</head>
+<body>
+
+    <div id="ui">
+        <div class="badge-2027">2027 丁未羊年 · 六面拼图</div>
+        <h1>三阶·吉羊锁</h1>
+        <p class="subtitle">2027吉 · 大吉 · 羊年 · 贺岁 · 福 · 欢喜</p>
+        <p class="author">Made by Catchase</p>
+        <div class="color-legend">
+            <div class="legend-dot" style="background:#c7322e" title="2027吉"></div>
+            <div class="legend-dot" style="background:#ef8633" title="大吉"></div>
+            <div class="legend-dot" style="background:#f3cb46" title="羊年"></div>
+            <div class="legend-dot" style="background:#33a368" title="贺岁"></div>
+            <div class="legend-dot" style="background:#2371b5" title="福"></div>
+            <div class="legend-dot" style="background:#f6f3eb" title="欢喜"></div>
+        </div>
+    </div>
+
+    <div id="stats-box">
+        <div id="timer-display">00:00</div>
+        <div id="step-display">0 步</div>
+    </div>
+
+    <div id="toast">拖动空白处旋转视角 · 点击方块拼合2027羊年六面图</div>
+
+    <div id="victory-overlay">
+        <div class="poster-card">
+            <div class="poster-tag">2027 羊年大吉 · 贺岁通关</div>
+            <div class="win-text">六面欢喜</div>
+            <div class="blessing-text" id="blessing-text">2027 羊年大吉 · 贺岁纳福</div>
+            <div class="poster-stats">
+                <div class="stat-col">
+                    <span>破阵用时</span>
+                    <strong id="final-time">00:00</strong>
+                </div>
+                <div class="stat-col">
+                    <span>移动步数</span>
+                    <strong id="final-steps">0 步</strong>
+                </div>
+            </div>
+            <div class="poster-footer">截图分享朋友圈 · Made by Catchase</div>
+        </div>
+        <div style="display:flex; gap:14px;">
+            <button onclick="event.stopPropagation(); game.reset()">赏图归位</button>
+            <button class="primary-btn" onclick="event.stopPropagation(); game.shuffle()">再破一阵</button>
+        </div>
+    </div>
+
+    <div id="sound-menu">
+        <div class="sound-item active" onclick="audioMgr.set('wood', this)">🪵 木韵</div>
+        <div class="sound-item" onclick="audioMgr.set('bell', this)">🔔 编钟</div>
+        <div class="sound-item" onclick="audioMgr.set('glass', this)">🍷 琉璃</div>
+        <div class="sound-item" onclick="audioMgr.set('mute', this)">🔇 静音</div>
+    </div>
+
+    <input type="file" id="sheet-uploader" accept="image/*" style="display:none" />
+
+    <div class="controls">
+        <button onclick="event.stopPropagation(); toggleMenu()">🎵 听觉</button>
+        <button id="peek-btn">👁️ 长按原图</button>
+        <button onclick="event.stopPropagation(); document.getElementById('sheet-uploader').click()">🖼️ 贴原图</button>
+        <button class="primary-btn" onclick="event.stopPropagation(); game.shuffle()">🔀 乱阵</button>
+    </div>
+
+<script>
+/* 1. 音频引擎 */
+class SoundEngine {
+    constructor() {
+        this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        this.type = 'wood';
+    }
+    init() { if (this.ctx.state === 'suspended') this.ctx.resume(); }
+    set(key, el) {
+        this.type = key;
+        this.init();
+        document.querySelectorAll('.sound-item').forEach(i => i.classList.remove('active'));
+        if (el) el.classList.add('active');
+        if (key !== 'mute') this.play();
+        document.getElementById('sound-menu').classList.remove('open');
+    }
+    play() {
+        if (this.type === 'mute') return;
+        this.init();
+        const t = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.connect(g); g.connect(this.ctx.destination);
+
+        if (this.type === 'wood') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(125, t);
+            osc.frequency.exponentialRampToValueAtTime(48, t + 0.13);
+            g.gain.setValueAtTime(0.7, t);
+            g.gain.exponentialRampToValueAtTime(0.01, t + 0.16);
+            osc.start(t); osc.stop(t + 0.17);
+        } else if (this.type === 'bell') {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(880, t);
+            osc.frequency.exponentialRampToValueAtTime(660, t + 0.2);
+            g.gain.setValueAtTime(0.32, t);
+            g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+            osc.start(t); osc.stop(t + 0.25);
+        } else if (this.type === 'glass') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(540, t);
+            osc.frequency.exponentialRampToValueAtTime(1280, t + 0.1);
+            g.gain.setValueAtTime(0.28, t);
+            g.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+            osc.start(t); osc.stop(t + 0.16);
+        }
+    }
+    playWin() {
+        if (this.type === 'mute') return;
+        this.init();
+        const t = this.ctx.currentTime;
+        [261.6, 293.7, 329.6, 392.0, 440.0, 523.3].forEach((f, i) => {
+            const o = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            o.connect(g).connect(this.ctx.destination);
+            o.type = 'triangle';
+            o.frequency.value = f;
+            g.gain.setValueAtTime(0, t + i * 0.15);
+            g.gain.linearRampToValueAtTime(0.22, t + i * 0.15 + 0.05);
+            g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.15 + 2.0);
+            o.start(t + i * 0.15);
+            o.stop(t + i * 0.15 + 2.2);
+        });
+    }
+}
+const audioMgr = new SoundEngine();
+
+/* 2. 1:1 六色萌羊贴图工厂（支持像素级原图自动裁切 + 1:1矢量插画兜底） */
+const SixColorTextureFactory = {
+    faceTiles: {}, // faceKey -> [row][col] THREE.CanvasTexture
+    innerTex: null,
+
+    // 原图 20087.jpg 的 6 个色块精确定义（与你图片位置、底色完全对应）
+    SPECS: [
+        { face: 'F', row: 0, col: 0, bg: '#c7322e', name: '2027吉' },
+        { face: 'L', row: 0, col: 1, bg: '#ef8633', name: '大吉' },
+        { face: 'D', row: 0, col: 2, bg: '#f3cb46', name: '羊年' },
+        { face: 'R', row: 1, col: 0, bg: '#33a368', name: '贺岁' },
+        { face: 'B', row: 1, col: 1, bg: '#2371b5', name: '福' },
+        { face: 'U', row: 1, col: 2, bg: '#f6f3eb', name: '欢喜' }
+    ],
+
+    initBuiltIn() {
+        this.innerTex = this.createInnerTexture();
+        this.SPECS.forEach(spec => {
+            const master = this.renderVectorFace(spec.face);
+            this.faceTiles[spec.face] = this.sliceTo3x3(master);
+        });
+    },
+
+    // 自动探测 20087.jpg 中 2x3 圆角方卡的精确区域并 1:1 裁切
+    applySpriteSheet(img, onDone) {
+        const W = img.naturalWidth || img.width;
+        const H = img.naturalHeight || img.height;
+        const off = document.createElement('canvas');
+        off.width = W; off.height = H;
+        const ctx = off.getContext('2d');
+        ctx.drawImage(img, 0, 0, W, H);
+        const imgData = ctx.getImageData(0, 0, W, H).data;
+
+        const isNonWhite = (x, y) => {
+            const idx = (y * W + x) * 4;
+            return imgData[idx] < 248 || imgData[idx + 1] < 246 || imgData[idx + 2] < 242;
+        };
+
+        // 找水平 3 列与垂直 2 行的非白区域区间
+        const findSegments = (len, scanFn) => {
+            const segs = [];
+            let inSeg = false, start = 0;
+            for (let i = 0; i < len; i++) {
+                const active = scanFn(i);
+                if (active && !inSeg) { inSeg = true; start = i; }
+                else if (!active && inSeg) {
+                    inSeg = false;
+                    if (i - start > len * 0.12) segs.push([start, i - 1]);
+                }
+            }
+            if (inSeg && len - start > len * 0.12) segs.push([start, len - 1]);
+            return segs;
+        };
+
+        const rowSegs = findSegments(H, y => {
+            let hits = 0;
+            for (let x = Math.floor(W * 0.05); x < W * 0.95; x += 6) {
+                if (isNonWhite(x, y)) hits++;
+            }
+            return hits > 12;
+        });
+
+        const colSegs = findSegments(W, x => {
+            let hits = 0;
+            for (let y = Math.floor(H * 0.15); y < H * 0.85; y += 6) {
+                if (isNonWhite(x, y)) hits++;
+            }
+            return hits > 12;
+        });
+
+        this.SPECS.forEach(spec => {
+            let x0, y0, x1, y1;
+            if (rowSegs.length === 2 && colSegs.length === 3) {
+                [x0, x1] = colSegs[spec.col];
+                [y0, y1] = rowSegs[spec.row];
+            } else {
+                // 标准 20087.jpg 比例坐标兜底
+                const colStarts = [0.037, 0.354, 0.671];
+                const rowStarts = [0.181, 0.527];
+                const sizeRatio = 0.292;
+                x0 = Math.round(W * colStarts[spec.col]);
+                y0 = Math.round(H * rowStarts[spec.row]);
+                x1 = Math.round(W * (colStarts[spec.col] + sizeRatio));
+                y1 = Math.round(H * (rowStarts[spec.row] + sizeRatio));
+            }
+
+            const S = 1536;
+            const cardCanvas = document.createElement('canvas');
+            cardCanvas.width = S; cardCanvas.height = S;
+            const cctx = cardCanvas.getContext('2d');
+
+            // 先用该面精确底色铺满画布，消除原图圆角卡片四角的白边三角形
+            const sampleX = Math.min(W - 1, x0 + Math.round((x1 - x0) * 0.12));
+            const sampleY = Math.min(H - 1, y0 + Math.round((y1 - y0) * 0.12));
+            const sIdx = (sampleY * W + sampleX) * 4;
+            cctx.fillStyle = `rgb(${imgData[sIdx]}, ${imgData[sIdx+1]}, ${imgData[sIdx+2]})`;
+            cctx.fillRect(0, 0, S, S);
+
+            // 略微向内收 0.8% 裁切掉最外圈 1px 抗锯齿白边
+            const padX = (x1 - x0) * 0.008;
+            const padY = (y1 - y0) * 0.008;
+            cctx.drawImage(
+                img,
+                x0 + padX, y0 + padY, (x1 - x0) - padX * 2, (y1 - y0) - padY * 2,
+                0, 0, S, S
+            );
+
+            this.faceTiles[spec.face] = this.sliceTo3x3(cardCanvas);
+        });
+
+        if (onDone) onDone();
+    },
+
+    createInnerTexture() {
+        const size = 256;
+        const c = document.createElement('canvas');
+        c.width = size; c.height = size;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#332520';
+        ctx.fillRect(0, 0, size, size);
+        const g = ctx.createRadialGradient(size/2, size/2, 20, size/2, size/2, size*0.75);
+        g.addColorStop(0, 'rgba(255,245,230,0.04)');
+        g.addColorStop(1, 'rgba(0,0,0,0.65)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, size, size);
+        return new THREE.CanvasTexture(c);
+    },
+
+    // 将 1536x1536 整面图切分为 3x3 贴图并添加细腻拼块暗线
+    sliceTo3x3(masterCanvas) {
+        const tileSize = 512;
+        const grid = [];
+        for (let r = 0; r < 3; r++) {
+            const rowArr = [];
+            for (let c = 0; c < 3; c++) {
+                const tc = document.createElement('canvas');
+                tc.width = tileSize; tc.height = tileSize;
+                const tctx = tc.getContext('2d');
+                tctx.drawImage(
+                    masterCanvas,
+                    c * tileSize, r * tileSize, tileSize, tileSize,
+                    0, 0, tileSize, tileSize
+                );
+                // 还原原图中细腻的 3x3 拼缝分割线感
+                tctx.strokeStyle = 'rgba(75, 45, 30, 0.16)';
+                tctx.lineWidth = 4;
+                tctx.strokeRect(2, 2, tileSize - 4, tileSize - 4);
+
+                const tex = new THREE.CanvasTexture(tc);
+                tex.anisotropy = 8;
+                tex.encoding = THREE.sRGBEncoding;
+                rowArr.push(tex);
+            }
+            grid.push(rowArr);
+        }
+        return grid;
+    },
+
+    /* 以下是 1:1 复刻原图 20087.jpg 风格的内置矢量精绘引擎（无需外部图片即可高还原运行） */
+    drawCuteSheep(ctx, cx, cy, scale, pose = 'stand') {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(scale, scale);
+
+        const outline = '#5c3324';
+        const wool = '#fbf5e8';
+        const woolShade = '#efe2ca';
+        const skin = '#f7dec8';
+        const blush = '#efa49c';
+
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+
+        // 1. 双腿与棕色小蹄子
+        if (pose === 'jump') {
+            // 左腿微曲，右腿欢快踢起
+            this.drawLeg(ctx, -46, 145, -12, wool, outline);
+            this.drawLeg(ctx, 56, 132, -38, wool, outline);
+        } else {
+            this.drawLeg(ctx, -45, 148, 0, wool, outline);
+            this.drawLeg(ctx, 45, 148, 0, wool, outline);
+        }
+
+        // 2. 蓬松云朵身体
+        ctx.beginPath();
+        const bodyPuffs = [
+            [-95, 30, 46], [-102, 85, 48], [-70, 132, 46],
+            [0, 145, 50], [70, 132, 46], [102, 85, 48], [95, 30, 46]
+        ];
+        ctx.fillStyle = wool;
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 10;
+        bodyPuffs.forEach(([px, py, pr]) => {
+            ctx.beginPath();
+            ctx.arc(px, py, pr, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+        });
+        ctx.beginPath();
+        ctx.ellipse(0, 78, 96, 82, 0, 0, Math.PI * 2);
+        ctx.fillStyle = wool;
+        ctx.fill();
+
+        // 底部柔和阴影
+        ctx.beginPath();
+        ctx.ellipse(0, 125, 76, 26, 0, 0, Math.PI);
+        ctx.fillStyle = woolShade;
+        ctx.fill();
+
+        // 3. 左右下垂羊耳
+        [-1, 1].forEach(dir => {
+            ctx.save();
+            ctx.scale(dir, 1);
+            ctx.beginPath();
+            ctx.moveTo(86, -68);
+            ctx.quadraticCurveTo(152, -78, 156, -42);
+            ctx.quadraticCurveTo(148, -16, 92, -36);
+            ctx.closePath();
+            ctx.fillStyle = skin;
+            ctx.fill();
+            ctx.lineWidth = 9;
+            ctx.strokeStyle = outline;
+            ctx.stroke();
+
+            // 耳内粉晕
+            ctx.beginPath();
+            ctx.ellipse(124, -48, 22, 10, -0.15, 0, Math.PI * 2);
+            ctx.fillStyle = blush;
+            ctx.fill();
+            ctx.restore();
+        });
+
+        // 4. 头部毛发外圈 + 脸蛋
+        const headPuffs = [
+            [-75, -108, 34], [-40, -134, 38], [0, -142, 40],
+            [40, -134, 38], [75, -108, 34], [-92, -62, 34],
+            [92, -62, 34], [-82, -16, 32], [82, -16, 32]
+        ];
+        headPuffs.forEach(([px, py, pr]) => {
+            ctx.beginPath();
+            ctx.arc(px, py, pr, 0, Math.PI * 2);
+            ctx.fillStyle = wool;
+            ctx.fill();
+            ctx.lineWidth = 9;
+            ctx.strokeStyle = outline;
+            ctx.stroke();
+        });
+
+        // 乖巧圆脸
+        ctx.beginPath();
+        ctx.ellipse(0, -52, 82, 66, 0, 0, Math.PI * 2);
+        ctx.fillStyle = skin;
+        ctx.fill();
+        ctx.lineWidth = 9;
+        ctx.strokeStyle = outline;
+        ctx.stroke();
+
+        // 头顶三撮刘海卷毛
+        [-36, 0, 36].forEach((lx, i) => {
+            ctx.beginPath();
+            ctx.arc(lx, -104 - (i === 1 ? 6 : 0), 26, 0, Math.PI);
+            ctx.fillStyle = wool;
+            ctx.fill();
+            ctx.lineWidth = 8;
+            ctx.strokeStyle = outline;
+            ctx.stroke();
+        });
+
+        // 5. 表情（眼睛、腮红、小鼻嘴）
+        if (pose === 'jump') {
+            // 欢喜面：弯弯笑眼 + 开心张嘴
+            [-36, 36].forEach(ex => {
+                ctx.beginPath();
+                ctx.arc(ex, -56, 13, Math.PI * 1.12, Math.PI * 1.88);
+                ctx.lineWidth = 7;
+                ctx.strokeStyle = outline;
+                ctx.stroke();
+            });
+            ctx.beginPath();
+            ctx.arc(0, -34, 18, 0, Math.PI);
+            ctx.fillStyle = '#d95b59';
+            ctx.fill();
+            ctx.lineWidth = 6;
+            ctx.strokeStyle = outline;
+            ctx.stroke();
+        } else {
+            // 乌黑豆豆眼 + 白色高光点
+            [-36, 36].forEach(ex => {
+                ctx.beginPath();
+                ctx.arc(ex, -54, 9.5, 0, Math.PI * 2);
+                ctx.fillStyle = outline;
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(ex - 3, -57, 3, 0, Math.PI * 2);
+                ctx.fillStyle = '#fff';
+                ctx.fill();
+            });
+            // 可爱小鼻头 + w 嘴型
+            ctx.beginPath();
+            ctx.moveTo(-6, -42); ctx.lineTo(6, -42); ctx.lineTo(0, -36); ctx.closePath();
+            ctx.fillStyle = outline;
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.arc(-9, -31, 9, 0.1 * Math.PI, 0.95 * Math.PI);
+            ctx.strokeStyle = outline;
+            ctx.lineWidth = 6;
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(9, -31, 9, 0.05 * Math.PI, 0.9 * Math.PI);
+            ctx.stroke();
+        }
+
+        // 椭圆粉嫩腮红
+        [-54, 54].forEach(bx => {
+            ctx.beginPath();
+            ctx.ellipse(bx, -36, 15, 9, 0, 0, Math.PI * 2);
+            ctx.fillStyle = blush;
+            ctx.fill();
+        });
+
+        // 6. 双臂动作（按不同主题面匹配原图姿态）
+        if (pose === 'jump') {
+            this.drawArm(ctx, -88, 35, -135, -18, wool, outline);
+            this.drawArm(ctx, 88, 35, 135, -18, wool, outline);
+        } else if (pose === 'hold') {
+            // 双手向胸前捧起（捧元宝 / 捧福字）
+            this.drawArm(ctx, -84, 42, -32, 68, wool, outline);
+            this.drawArm(ctx, 84, 42, 32, 68, wool, outline);
+        } else if (pose === 'lantern') {
+            // 右手平举提灯笼
+            this.drawArm(ctx, -86, 36, -135, 14, wool, outline);
+            this.drawArm(ctx, 86, 42, 118, 92, wool, outline);
+        } else if (pose === 'firecracker') {
+            // 右手持点香棒，左手举鞭炮
+            this.drawArm(ctx, -84, 42, -45, 72, wool, outline);
+            this.drawArm(ctx, 86, 36, 136, 14, wool, outline);
+        } else {
+            // 自然下垂（大吉面）
+            this.drawArm(ctx, -86, 42, -116, 96, wool, outline);
+            this.drawArm(ctx, 86, 42, 116, 96, wool, outline);
+        }
+
+        ctx.restore();
+    },
+
+    drawLeg(ctx, x, y, angleDeg, wool, outline) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate((angleDeg * Math.PI) / 180);
+        ctx.fillStyle = wool;
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.roundRect(-18, -10, 36, 44, 14);
+        ctx.fill();
+        ctx.stroke();
+
+        // 棕色分趾小羊蹄
+        ctx.fillStyle = '#8b5742';
+        ctx.beginPath();
+        ctx.roundRect(-16, 24, 32, 20, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, 32); ctx.lineTo(0, 44);
+        ctx.stroke();
+        ctx.restore();
+    },
+
+    drawArm(ctx, x1, y1, x2, y2, wool, outline) {
+        ctx.save();
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 36;
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+        ctx.strokeStyle = wool;
+        ctx.lineWidth = 20;
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+        ctx.restore();
+    },
+
+    drawTopTitle(ctx, text, color, y = 240, size = 148) {
+        ctx.save();
+        ctx.fillStyle = color;
+        ctx.font = `900 ${size}px "PingFang SC", "Microsoft YaHei", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, 768, y);
+        ctx.restore();
+    },
+
+    drawIngot(ctx, cx, cy) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        const outline = '#5c3324';
+        // 元宝底座
+        ctx.beginPath();
+        ctx.moveTo(-76, -16);
+        ctx.quadraticCurveTo(0, 12, 76, -16);
+        ctx.quadraticCurveTo(68, 42, 0, 44);
+        ctx.quadraticCurveTo(-68, 42, -76, -16);
+        ctx.fillStyle = '#f6c33e';
+        ctx.fill();
+        ctx.lineWidth = 8;
+        ctx.strokeStyle = outline;
+        ctx.stroke();
+        // 元宝中间金锭凸起
+        ctx.beginPath();
+        ctx.ellipse(0, -14, 38, 22, 0, Math.PI, 0);
+        ctx.fillStyle = '#ffe173';
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+    },
+
+    drawMiniCloud(ctx, x, y, scale, fill, stroke) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(scale, scale);
+        ctx.fillStyle = fill;
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(-28, 6, 20, 0, Math.PI * 2);
+        ctx.arc(0, -6, 26, 0, Math.PI * 2);
+        ctx.arc(30, 6, 20, 0, Math.PI * 2);
+        ctx.roundRect(-36, 4, 72, 22, 11);
+        ctx.fill();
+        if (stroke) ctx.stroke();
+        ctx.restore();
+    },
+
+    drawBlossom(ctx, x, y, r, petalColor, centerColor) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.fillStyle = petalColor;
+        for (let i = 0; i < 5; i++) {
+            const a = (i * Math.PI * 2) / 5;
+            ctx.beginPath();
+            ctx.arc(Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.55, r * 0.45, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.28, 0, Math.PI * 2);
+        ctx.fillStyle = centerColor;
+        ctx.fill();
+        ctx.restore();
+    },
+
+    renderVectorFace(faceKey) {
+        const S = 1536;
+        const c = document.createElement('canvas');
+        c.width = S; c.height = S;
+        const ctx = c.getContext('2d');
+
+        if (faceKey === 'F') {
+            // 1. 红面：2027 + 捧金元宝萌羊 + 祥云 + 吉
+            ctx.fillStyle = '#c7322e';
+            ctx.fillRect(0, 0, S, S);
+            this.drawTopTitle(ctx, '2027', '#f6ebd9', 235, 146);
+            this.drawMiniCloud(ctx, 320, 440, 1.35, '#edd196', null);
+            this.drawMiniCloud(ctx, 1210, 405, 1.45, '#edd196', null);
+            this.drawMiniCloud(ctx, 310, 1185, 1.4, '#edd196', null);
+            this.drawMiniCloud(ctx, 1230, 1175, 1.35, '#edd196', null);
+            this.drawCuteSheep(ctx, 768, 760, 1.85, 'hold');
+            this.drawIngot(ctx, 768, 895);
+            this.drawTopTitle(ctx, '吉', '#f6ebd9', 1295, 152);
+        }
+        else if (faceKey === 'L') {
+            // 2. 橙面：大吉 + 萌羊 + 双橘子 + 星芒
+            ctx.fillStyle = '#ef8633';
+            ctx.fillRect(0, 0, S, S);
+            this.drawTopTitle(ctx, '大吉', '#f6ebd9', 245, 148);
+            // 金黄星芒圆点
+            [[325, 760, 44], [1230, 455, 38]].forEach(([sx, sy, sr]) => {
+                ctx.fillStyle = '#f8d262';
+                ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#ef8633';
+                ctx.beginPath();
+                ctx.moveTo(sx, sy - sr * 0.55); ctx.lineTo(sx + sr * 0.2, sy - sr * 0.2);
+                ctx.lineTo(sx + sr * 0.55, sy); ctx.lineTo(sx + sr * 0.2, sy + sr * 0.2);
+                ctx.lineTo(sx, sy + sr * 0.55); ctx.lineTo(sx - sr * 0.2, sy + sr * 0.2);
+                ctx.lineTo(sx - sr * 0.55, sy); ctx.lineTo(sx - sr * 0.2, sy - sr * 0.2);
+                ctx.closePath(); ctx.fill();
+            });
+            this.drawCuteSheep(ctx, 745, 795, 1.92, 'stand');
+            // 右下两颗大吉橘子
+            [[925, 1085, 112], [1135, 1065, 116]].forEach(([ox, oy, orad]) => {
+                ctx.save();
+                ctx.translate(ox, oy);
+                ctx.fillStyle = '#f5841f';
+                ctx.strokeStyle = '#5c3324';
+                ctx.lineWidth = 8;
+                ctx.beginPath(); ctx.arc(0, 0, orad, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                // 绿叶
+                ctx.fillStyle = '#3b8c42';
+                ctx.beginPath(); ctx.ellipse(26, -orad - 12, 42, 18, -0.45, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                ctx.restore();
+            });
+        }
+        else if (faceKey === 'D') {
+            // 3. 黄面：羊年 + 提红灯笼萌羊 + 红梅
+            ctx.fillStyle = '#f3cb46';
+            ctx.fillRect(0, 0, S, S);
+            this.drawTopTitle(ctx, '羊年', '#b93a2b', 245, 148);
+            this.drawBlossom(ctx, 1190, 445, 68, '#c7322e', '#f6ebd9');
+            this.drawBlossom(ctx, 310, 610, 62, '#c7322e', '#f6ebd9');
+            this.drawCuteSheep(ctx, 815, 795, 1.92, 'lantern');
+            // 红金灯笼
+            ctx.save();
+            ctx.translate(545, 965);
+            ctx.strokeStyle = '#5c3324';
+            ctx.lineWidth = 8;
+            ctx.beginPath(); ctx.moveTo(0, -145); ctx.lineTo(0, -90); ctx.stroke();
+            ctx.fillStyle = '#d93b2b';
+            ctx.beginPath(); ctx.ellipse(0, 0, 96, 86, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.strokeStyle = '#f3cb46';
+            ctx.lineWidth = 6;
+            ctx.beginPath(); ctx.ellipse(0, 0, 48, 84, 0, 0, Math.PI * 2); ctx.stroke();
+            // 灯穗
+            ctx.strokeStyle = '#c7322e';
+            [-20, -7, 7, 20].forEach(tx => {
+                ctx.beginPath(); ctx.moveTo(tx, 88); ctx.lineTo(tx, 148); ctx.stroke();
+            });
+            ctx.restore();
+        }
+        else if (faceKey === 'R') {
+            // 4. 绿面：贺岁 + 点鞭炮萌羊 + 青金线云
+            ctx.fillStyle = '#33a368';
+            ctx.fillRect(0, 0, S, S);
+            this.drawTopTitle(ctx, '贺岁', '#f6ebd9', 245, 148);
+            this.drawMiniCloud(ctx, 1210, 495, 1.35, 'rgba(246,235,217,0.18)', '#ebd39b');
+            this.drawMiniCloud(ctx, 330, 1130, 1.35, 'rgba(246,235,217,0.18)', '#ebd39b');
+            this.drawCuteSheep(ctx, 735, 795, 1.92, 'firecracker');
+            // 棕色点香棒
+            ctx.save();
+            ctx.strokeStyle = '#5c3324'; ctx.lineWidth = 14; ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.moveTo(575, 965); ctx.lineTo(745, 895); ctx.stroke();
+            ctx.restore();
+            // 一串红鞭炮
+            ctx.save();
+            ctx.translate(1035, 815);
+            ctx.strokeStyle = '#5c3324'; ctx.lineWidth = 8;
+            ctx.beginPath(); ctx.moveTo(-40, -15); ctx.lineTo(75, 290); ctx.stroke();
+            [[-18, 35, -0.5], [48, 75, 0.5], [5, 125, -0.5], [72, 165, 0.5], [28, 215, -0.5]].forEach(([bx, by, rot]) => {
+                ctx.save();
+                ctx.translate(bx, by);
+                ctx.rotate(rot);
+                ctx.fillStyle = '#d93b2b';
+                ctx.beginPath(); ctx.roundRect(-24, -44, 48, 88, 8); ctx.fill(); ctx.stroke();
+                ctx.fillStyle = '#f3cb46';
+                ctx.fillRect(-22, -32, 44, 10);
+                ctx.fillRect(-22, 22, 44, 10);
+                ctx.restore();
+            });
+            ctx.restore();
+        }
+        else if (faceKey === 'B') {
+            // 5. 蓝面：福 + 捧斗方福字萌羊 + 双线回纹云
+            ctx.fillStyle = '#2371b5';
+            ctx.fillRect(0, 0, S, S);
+            this.drawTopTitle(ctx, '福', '#f6ebd9', 245, 152);
+            // 蓝金回纹云
+            [[1205, 515], [320, 1135]].forEach(([cx, cy]) => {
+                ctx.save();
+                ctx.translate(cx, cy);
+                ctx.strokeStyle = '#f3cb46';
+                ctx.lineWidth = 8;
+                ctx.beginPath();
+                ctx.moveTo(-90, -25); ctx.lineTo(70, -25);
+                ctx.arc(70, -5, 20, -Math.PI/2, Math.PI/2);
+                ctx.lineTo(-45, 15);
+                ctx.arc(-45, 32, 17, -Math.PI/2, Math.PI/2, true);
+                ctx.lineTo(80, 49);
+                ctx.stroke();
+                ctx.restore();
+            });
+            this.drawCuteSheep(ctx, 768, 795, 1.92, 'hold');
+            // 菱形红金「福」斗方
+            ctx.save();
+            ctx.translate(768, 955);
+            ctx.rotate(Math.PI / 4);
+            ctx.fillStyle = '#c7322e';
+            ctx.strokeStyle = '#f3cb46';
+            ctx.lineWidth = 10;
+            ctx.beginPath(); ctx.roundRect(-92, -92, 184, 184, 14); ctx.fill(); ctx.stroke();
+            ctx.rotate(-Math.PI / 4);
+            ctx.fillStyle = '#f3cb46';
+            ctx.font = '900 108px "PingFang SC", "Microsoft YaHei", serif';
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText('福', 0, 4);
+            ctx.restore();
+        }
+        else if (faceKey === 'U') {
+            // 6. 象牙白面：欢喜 + 跳跃开心萌羊 + 粉桃花
+            ctx.fillStyle = '#f6f3eb';
+            ctx.fillRect(0, 0, S, S);
+            this.drawTopTitle(ctx, '欢喜', '#b93a2b', 245, 148);
+            this.drawBlossom(ctx, 355, 515, 58, '#eb96a3', '#fff');
+            this.drawBlossom(ctx, 1185, 540, 74, '#eb96a3', '#fff');
+            this.drawBlossom(ctx, 375, 1060, 72, '#eb96a3', '#fff');
+            this.drawCuteSheep(ctx, 768, 800, 1.9, 'jump');
+        }
+
+        return c;
+    }
+};
+
+/* 3. 3D 滑块核心引擎 */
+class GoatPuzzleGame {
+    constructor() {
+        this.scene = new THREE.Scene();
+        this.scene.background = new THREE.Color(0x120c0a);
+
+        this.isTiming = false;
+        this.startTime = 0;
+        this.elapsedTime = 0;
+        this.moveCount = 0;
+        this.hasShuffled = false;
+        this.isPeeking = false;
+
+        this.timerDisplay = document.getElementById('timer-display');
+        this.stepDisplay = document.getElementById('step-display');
+        this.toastEl = document.getElementById('toast');
+
+        this.camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 100);
+        this.camera.position.set(5.6, 4.7, 6.6);
+
+        this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        this.renderer.outputEncoding = THREE.sRGBEncoding;
+        this.renderer.toneMapping = THREE.NoToneMapping; // 保持6色1:1原始色值不偏色
+        document.body.appendChild(this.renderer.domElement);
+
+        // 均匀柔光棚拍布光，保证象牙白(#f6f3eb)和鎏金黄(#f3cb46)1:1通透还原
+        this.scene.add(new THREE.AmbientLight(0xffffff, 0.88));
+        const keyLight = new THREE.DirectionalLight(0xffffff, 0.28);
+        keyLight.position.set(6, 10, 8);
+        this.scene.add(keyLight);
+        const fillLight = new THREE.DirectionalLight(0xfff8ee, 0.18);
+        fillLight.position.set(-7, -5, -6);
+        this.scene.add(fillLight);
+
+        this.controls = new THREE.TrackballControls(this.camera, this.renderer.domElement);
+        this.controls.rotateSpeed = 2.8;
+        this.controls.zoomSpeed = 1.2;
+        this.controls.noZoom = false;
+        this.controls.noPan = true;
+        this.controls.staticMoving = false;
+        this.controls.dynamicDampingFactor = 0.12;
+
+        this.blocks = [];
+        this.gap = new THREE.Vector3();
+        this.animating = false;
+        this.isDragging = false;
+        this.startMouse = new THREE.Vector2();
+
+        SixColorTextureFactory.initBuiltIn();
+        this.innerMat = new THREE.MeshStandardMaterial({
+            map: SixColorTextureFactory.innerTex,
+            roughness: 0.75,
+            metalness: 0.05
+        });
+
+        this.initLevel();
+        this.tryAutoLoadSheet();
+
+        this.raycaster = new THREE.Raycaster();
+        this.mouse = new THREE.Vector2();
+        this.setupEvents();
+        this.showToast('拖动空白旋转视角 · 可直接点【乱阵】或【贴原图】', 4000);
+
+        window.addEventListener('resize', () => {
+            this.camera.aspect = window.innerWidth / window.innerHeight;
+            this.camera.updateProjectionMatrix();
+            this.renderer.setSize(window.innerWidth, window.innerHeight);
+            this.controls.handleResize();
+        });
+
+        this.animate();
+    }
+
+    // 若同目录下存在 20087.jpg，自动加载实现 100% 像素级原图贴图
+    tryAutoLoadSheet() {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+            SixColorTextureFactory.applySpriteSheet(img, () => {
+                this.refreshBlockMaterials();
+                this.showToast('已自动加载 20087.jpg 1:1 原图贴图！', 3000);
+            });
+        };
+        img.src = './20087.jpg';
+    }
+
+    refreshBlockMaterials() {
+        this.blocks.forEach(b => {
+            const { x, y, z } = b.solved;
+            b.mesh.material = this.getBlockMaterials(x, y, z);
+        });
+    }
+
+    showToast(msg, duration = 2600) {
+        this.toastEl.textContent = msg;
+        this.toastEl.classList.add('show');
+        clearTimeout(this.toastTimer);
+        this.toastTimer = setTimeout(() => {
+            this.toastEl.classList.remove('show');
+        }, duration);
+    }
+
+    updateStatsUI() {
+        const m = String(Math.floor(this.elapsedTime / 60)).padStart(2, '0');
+        const s = String(Math.floor(this.elapsedTime % 60)).padStart(2, '0');
+        this.timerDisplay.textContent = `${m}:${s}`;
+        this.stepDisplay.textContent = `${this.moveCount} 步`;
+    }
+
+    setupEvents() {
+        window.addEventListener('pointerdown', (e) => {
+            this.isDragging = false;
+            this.startMouse.set(e.clientX, e.clientY);
+        });
+        window.addEventListener('pointermove', (e) => {
+            const dist = Math.hypot(e.clientX - this.startMouse.x, e.clientY - this.startMouse.y);
+            if (dist > 6) this.isDragging = true;
+        });
+        window.addEventListener('pointerup', (e) => {
+            if (this.isDragging || e.target.closest('button') || e.target.closest('#sound-menu')) {
+                this.isDragging = false;
+                return;
+            }
+            this.onClick(e);
+        });
+
+        // 支持从手机相册选择 20087.jpg 实时 1:1 裁切上色
+        document.getElementById('sheet-uploader').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const img = new Image();
+                img.onload = () => {
+                    SixColorTextureFactory.applySpriteSheet(img, () => {
+                        this.refreshBlockMaterials();
+                        this.showToast('原图6色已 1:1 贴合到魔方六面！', 3200);
+                    });
+                };
+                img.src = ev.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+
+        // 长按原图偷看完整六面
+        const peekBtn = document.getElementById('peek-btn');
+        const startPeek = (e) => {
+            e.stopPropagation();
+            if (this.animating || this.isPeeking) return;
+            this.isPeeking = true;
+            this.blocks.forEach(b => {
+                b.savedPos = b.mesh.position.clone();
+                b.mesh.position.copy(b.solved);
+            });
+        };
+        const endPeek = () => {
+            if (!this.isPeeking) return;
+            this.isPeeking = false;
+            this.blocks.forEach(b => {
+                if (b.savedPos) b.mesh.position.copy(b.savedPos);
+            });
+        };
+        peekBtn.addEventListener('pointerdown', startPeek);
+        peekBtn.addEventListener('pointerup', endPeek);
+        peekBtn.addEventListener('pointerleave', endPeek);
+        peekBtn.addEventListener('pointercancel', endPeek);
+    }
+
+    getBlockMaterials(x, y, z) {
+        const makeMat = (faceKey, row, col) => {
+            const tex = SixColorTextureFactory.faceTiles[faceKey][row][col];
+            return new THREE.MeshStandardMaterial({
+                map: tex,
+                roughness: 0.42,
+                metalness: 0.04
+            });
+        };
+
+        return [
+            x === 1  ? makeMat('R', 1 - y, 1 - z) : this.innerMat,
+            x === -1 ? makeMat('L', 1 - y, z + 1) : this.innerMat,
+            y === 1  ? makeMat('U', z + 1, x + 1) : this.innerMat,
+            y === -1 ? makeMat('D', 1 - z, x + 1) : this.innerMat,
+            z === 1  ? makeMat('F', 1 - y, x + 1) : this.innerMat,
+            z === -1 ? makeMat('B', 1 - y, 1 - x) : this.innerMat
+        ];
+    }
+
+    initLevel() {
+        this.blocks.forEach(b => this.scene.remove(b.mesh));
+        this.blocks = [];
+
+        const geo = new THREE.RoundedBoxGeometry(0.968, 0.968, 0.968, 4, 0.10);
+
+        for (let z = -1; z <= 1; z++) {
+            for (let y = -1; y <= 1; y++) {
+                for (let x = -1; x <= 1; x++) {
+                    if (x === 0 && y === 0 && z === 0) {
+                        this.gap.set(0, 0, 0);
+                        continue;
+                    }
+                    const mats = this.getBlockMaterials(x, y, z);
+                    const mesh = new THREE.Mesh(geo, mats);
+                    mesh.position.set(x, y, z);
+                    this.scene.add(mesh);
+
+                    this.blocks.push({
+                        mesh,
+                        solved: new THREE.Vector3(x, y, z)
+                    });
+                }
+            }
+        }
+    }
+
+    onClick(e) {
+        if (document.getElementById('victory-overlay').classList.contains('show')) return;
+        if (this.animating || this.isPeeking) return;
+
+        this.mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+        this.mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        this.raycaster.setFromCamera(this.mouse, this.camera);
+
+        const intersects = this.raycaster.intersectObjects(this.blocks.map(b => b.mesh));
+        if (intersects.length > 0) {
+            const blk = this.blocks.find(b => b.mesh === intersects[0].object);
+            if (blk) this.tryMove(blk);
+        }
+    }
+
+    tryMove(blk) {
+        const dist = blk.mesh.position.distanceTo(this.gap);
+        if (dist > 0.9 && dist < 1.1) {
+            if (!this.isTiming) {
+                this.isTiming = true;
+                this.startTime = Date.now() - this.elapsedTime * 1000;
+            }
+            this.moveCount++;
+            this.updateStatsUI();
+
+            audioMgr.play();
+            this.animating = true;
+
+            const targetPos = this.gap.clone();
+            this.gap.copy(blk.mesh.position);
+
+            new TWEEN.Tween(blk.mesh.position)
+                .to(targetPos, 130)
+                .easing(TWEEN.Easing.Cubic.Out)
+                .onComplete(() => {
+                    this.animating = false;
+                    this.checkWin();
+                })
+                .start();
+        } else {
+            if (this.gap.length() < 0.1) {
+                this.showToast('空位在正中心！先点击任一面的【正中心块】即可滑动');
+            } else {
+                this.showToast('只能滑动紧邻空位的方块哦');
+            }
+        }
+    }
+
+    reset() {
+        TWEEN.removeAll();
+        this.animating = false;
+        this.isPeeking = false;
+        document.getElementById('victory-overlay').classList.remove('show');
+        this.blocks.forEach(b => b.mesh.position.copy(b.solved));
+        this.gap.set(0, 0, 0);
+
+        this.isTiming = false;
+        this.elapsedTime = 0;
+        this.moveCount = 0;
+        this.hasShuffled = false;
+        this.updateStatsUI();
+
+        this.camera.position.set(5.6, 4.7, 6.6);
+        this.camera.up.set(0, 1, 0);
+        this.controls.reset();
+    }
+
+    shuffle() {
+        if (this.animating) return;
+        this.reset();
+        this.hasShuffled = true;
+        this.showToast('已打乱！把六面 2027 萌羊拼回原样吧');
+
+        let steps = 36;
+        let lastBlock = null;
+        const run = () => {
+            if (steps <= 0) return;
+            const neighbors = this.blocks.filter(b =>
+                b !== lastBlock && b.mesh.position.distanceTo(this.gap) < 1.1
+            );
+            if (neighbors.length > 0) {
+                const picked = neighbors[Math.floor(Math.random() * neighbors.length)];
+                const temp = this.gap.clone();
+                this.gap.copy(picked.mesh.position);
+                picked.mesh.position.copy(temp);
+                lastBlock = picked;
+            }
+            steps--;
+            setTimeout(run, 18);
+        };
+        run();
+    }
+
+    checkWin() {
+        if (this.animating || !this.hasShuffled || this.moveCount === 0) return;
+        const isSolved = this.blocks.every(b => b.mesh.position.distanceTo(b.solved) < 0.05);
+        if (isSolved) {
+            this.isTiming = false;
+            this.hasShuffled = false;
+
+            const blessings = [
+                '2027 羊年大吉 · 贺岁纳福',
+                '六面欢喜 · 岁岁平安万事兴',
+                '三阳开泰 · 2027 阖家安康'
+            ];
+            document.getElementById('blessing-text').textContent =
+                blessings[Math.floor(Math.random() * blessings.length)];
+            document.getElementById('final-time').textContent = this.timerDisplay.textContent;
+            document.getElementById('final-steps').textContent = `${this.moveCount} 步`;
+
+            document.getElementById('victory-overlay').classList.add('show');
+            audioMgr.playWin();
+        }
+    }
+
+    animate() {
+        requestAnimationFrame(() => this.animate());
+        TWEEN.update();
+
+        if (this.isTiming) {
+            this.elapsedTime = (Date.now() - this.startTime) / 1000;
+            this.updateStatsUI();
+        }
+
+        this.controls.update();
+        this.renderer.render(this.scene, this.camera);
+    }
+}
+
+function toggleMenu() {
+    document.getElementById('sound-menu').classList.toggle('open');
+}
+
+const game = new GoatPuzzleGame();
+</script>
+</body>
+</html>
