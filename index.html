@@ -8,7 +8,7 @@
         * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
         html, body {
             margin: 0; padding: 0; width: 100%; height: 100%;
-            overflow: hidden; background-color: #120c0a;
+            overflow: hidden; background-color: #000000;
             font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
             user-select: none; -webkit-user-select: none;
             touch-action: none;
@@ -118,20 +118,29 @@
         }
         .sound-item.active { background: #c7322e; color: #fff; border-color: #f3cb46; }
 
+        #fireworks-canvas {
+            position: fixed; inset: 0;
+            width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 52;
+            mix-blend-mode: screen;
+        }
         #victory-overlay {
             position: absolute; top: 0; left: 0; width: 100%; height: 100%;
             display: flex; flex-direction: column; align-items: center; justify-content: center;
             pointer-events: none; opacity: 0; transition: opacity 0.4s ease; z-index: 50;
-            background: radial-gradient(circle at center, rgba(45, 16, 14, 0.92), rgba(10, 6, 5, 0.97));
+            background: radial-gradient(circle at center, rgba(42, 14, 12, 0.72), rgba(6, 3, 3, 0.88));
+            backdrop-filter: blur(3px);
             padding: 20px;
         }
         #victory-overlay.show { opacity: 1; pointer-events: auto; }
         .poster-card {
+            position: relative; z-index: 53;
             width: 100%; max-width: 330px;
             border: 2px solid #f3cb46; border-radius: 18px;
-            background: linear-gradient(160deg, #33100e 0%, #170a09 100%);
+            background: linear-gradient(160deg, rgba(51, 16, 14, 0.92) 0%, rgba(23, 10, 9, 0.95) 100%);
             padding: 24px 20px; text-align: center;
-            box-shadow: 0 0 45px rgba(243, 203, 70, 0.3);
+            box-shadow: 0 0 45px rgba(243, 203, 70, 0.35);
             margin-bottom: 20px;
         }
         .poster-tag {
@@ -150,10 +159,9 @@
             border-top: 1px dashed rgba(243, 203, 70, 0.35);
             border-bottom: 1px dashed rgba(243, 203, 70, 0.35);
         }
-        .poster-stats { display: flex; justify-content: space-around; margin-bottom: 14px; }
+        .poster-stats { display: flex; justify-content: space-around; margin-bottom: 4px; }
         .stat-col span { display: block; font-size: 11px; color: #cbb89d; }
         .stat-col strong { font-size: 20px; color: #f3cb46; font-variant-numeric: tabular-nums; }
-        .poster-footer { font-size: 11px; color: #a89279; letter-spacing: 1px; }
     </style>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -179,6 +187,7 @@
     <div id="turing-touch-dot" aria-hidden="true"></div>
 
     <div id="toast">拖动空白处旋转视角 · 点击方块拼合2027羊年六面图</div>
+    <canvas id="fireworks-canvas" aria-hidden="true"></canvas>
 
     <div id="victory-overlay">
         <div class="poster-card">
@@ -195,9 +204,8 @@
                     <strong id="final-steps">0 步</strong>
                 </div>
             </div>
-            <div class="poster-footer">截图分享朋友圈 · Made by Catchase</div>
         </div>
-        <div style="display:flex; gap:14px;">
+        <div style="position:relative; z-index:53; display:flex; gap:14px;">
             <button onclick="event.stopPropagation(); game.reset()">赏图归位</button>
             <button class="primary-btn" onclick="event.stopPropagation(); game.shuffle()">再破一阵</button>
         </div>
@@ -307,6 +315,60 @@ class SoundEngine {
             this.triggerTone(t, 'sine', 2637, 2630, 0.2, 0.11);
             this.triggerTone(t, 'sine', 4186, 4175, 0.1, 0.075);
         }
+    }
+    playFirecrackerPop(pan = 0, gainScale = 1) {
+        if (this.type === 'mute') return;
+        this.init();
+        const t = this.ctx.currentTime;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.clickBuffer;
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(1750 + Math.random() * 1400, t);
+        bp.Q.value = 1.6;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.45 * gainScale, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.042);
+        if (this.ctx.createStereoPanner) {
+            const panner = this.ctx.createStereoPanner();
+            panner.pan.value = Math.max(-0.85, Math.min(0.85, pan));
+            src.connect(bp).connect(g).connect(panner).connect(this.master);
+        } else {
+            src.connect(bp).connect(g).connect(this.master);
+        }
+        src.start(t);
+        src.stop(t + 0.05);
+    }
+    playFireworkBoom(depthNorm = 0.5, pan = 0) {
+        if (this.type === 'mute') return;
+        this.init();
+        const t = this.ctx.currentTime;
+        const distAtten = 1 - depthNorm * 0.42;
+        const src = this.ctx.createBufferSource();
+        const len = Math.floor(this.ctx.sampleRate * 0.48);
+        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.24));
+        }
+        src.buffer = buf;
+        const lp = this.ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(520 - depthNorm * 220, t);
+        lp.frequency.exponentialRampToValueAtTime(75, t + 0.45);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.55 * distAtten, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.48);
+        if (this.ctx.createStereoPanner) {
+            const panner = this.ctx.createStereoPanner();
+            panner.pan.value = Math.max(-0.85, Math.min(0.85, pan));
+            src.connect(lp).connect(g).connect(panner).connect(this.master);
+        } else {
+            src.connect(lp).connect(g).connect(this.master);
+        }
+        src.start(t);
+        src.stop(t + 0.5);
+        this.triggerTone(t, 'sine', 115 * distAtten, 36, 0.36 * distAtten, 0.34);
     }
     playWin() {
         if (this.type === 'mute') return;
@@ -1393,7 +1455,7 @@ class TuringHumanDemonstrator {
 class GoatPuzzleGame {
     constructor() {
         this.scene = new THREE.Scene();
-        this.scene.background = new THREE.Color(0x120c0a);
+        this.scene.background = new THREE.Color(0x000000);
 
         this.isTiming = false;
         this.startTime = 0;
@@ -1710,17 +1772,12 @@ class GoatPuzzleGame {
                 .start();
             this.activeSlide = { tween, blk, targetPos };
             return true;
-        } else if (!isAuto) {
-            if (this.gap.length() < 0.1) {
-                this.showToast('空位在正中心！先点击任一面的【正中心块】即可滑动');
-            } else {
-                this.showToast('只能滑动紧邻空位的方块哦');
-            }
         }
     }
 
     reset() {
         if (this.turingDemo) this.turingDemo.stop();
+        if (window.fireworksFX) fireworksFX.stop();
         TWEEN.removeAll();
         this.activeSlide = null;
         this.animating = false;
@@ -1743,6 +1800,7 @@ class GoatPuzzleGame {
     shuffle(silent = false) {
         if (this.animating) return;
         if (this.turingDemo && !silent) this.turingDemo.stop();
+        if (window.fireworksFX) fireworksFX.stop();
         TWEEN.removeAll();
         this.animating = false;
         this.isPeeking = false;
@@ -1795,7 +1853,8 @@ class GoatPuzzleGame {
     }
 
     checkWin() {
-        if (this.animating || !this.hasShuffled || this.moveCount === 0) return;
+        if (this.animating || this.moveCount === 0) return;
+        if (document.getElementById('victory-overlay').classList.contains('show')) return;
         const isSolved = this.blocks.every(b => b.mesh.position.distanceTo(b.solved) < 0.05);
         if (isSolved) {
             if (this.turingDemo) this.turingDemo.stop();
@@ -1814,6 +1873,7 @@ class GoatPuzzleGame {
 
             document.getElementById('victory-overlay').classList.add('show');
             audioMgr.playWin();
+            if (window.fireworksFX) fireworksFX.start();
         }
     }
 
@@ -1836,6 +1896,392 @@ function toggleMenu() {
     document.getElementById('sound-menu').classList.toggle('open');
 }
 
+/* 5. 真三维透视空间烟花与立体鞭炮系统 */
+class SpatialFireworksSystem {
+    constructor() {
+        this.canvas = document.getElementById('fireworks-canvas');
+        this.ctx = this.canvas.getContext('2d');
+        this.active = false;
+        this.rafId = null;
+        this.rockets = [];
+        this.sparks = [];
+        this.flashes = [];
+        this.confetti = [];
+        this.crackerQueue = [];
+        this.lastFrameTime = 0;
+        this.nextRocketTimer = 0;
+        this.nextStringTimer = 0;
+        this.focal = 620;
+        this.palettes = [
+            ['#fff7d6', '#ffd24c', '#ff7b29'],
+            ['#fff0f0', '#ff3b30', '#ff9f1c'],
+            ['#f0fff8', '#34c759', '#ffe066'],
+            ['#eef9ff', '#5ac8fa', '#ffd166'],
+            ['#fff0f6', '#ff6b8b', '#ffd24c']
+        ];
+        this.resize();
+        window.addEventListener('resize', () => this.resize());
+    }
+
+    resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        this.w = window.innerWidth;
+        this.h = window.innerHeight;
+        this.canvas.width = Math.floor(this.w * dpr);
+        this.canvas.height = Math.floor(this.h * dpr);
+        this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    project(x, y, z) {
+        const denom = this.focal + z;
+        if (denom < 40) return null;
+        const scale = this.focal / denom;
+        return {
+            sx: this.w * 0.5 + x * scale,
+            sy: this.h * 0.5 + y * scale,
+            scale,
+            depthNorm: Math.max(0, Math.min(1, (z + 260) / 760))
+        };
+    }
+
+    launchRocket(customTarget = null) {
+        const spreadX = Math.min(this.w * 0.42, 240);
+        const startX = (Math.random() - 0.5) * spreadX * 1.4;
+        const startY = this.h * 0.54;
+        const startZ = -120 + Math.random() * 480;
+        const targetX = customTarget ? customTarget.x : (Math.random() - 0.5) * spreadX * 1.7;
+        const targetY = customTarget ? customTarget.y : -this.h * (0.14 + Math.random() * 0.24);
+        const targetZ = customTarget ? customTarget.z : (-160 + Math.random() * 540);
+        const flightSec = 0.52 + Math.random() * 0.24;
+        const gravity = 280;
+        const vx = (targetX - startX) / flightSec;
+        const vy = (targetY - startY - 0.5 * gravity * flightSec * flightSec) / flightSec;
+        const vz = (targetZ - startZ) / flightSec;
+        const pal = this.palettes[Math.floor(Math.random() * this.palettes.length)];
+        this.rockets.push({
+            x: startX, y: startY, z: startZ,
+            vx, vy, vz, gravity,
+            life: 0, maxLife: flightSec,
+            pal, trail: []
+        });
+    }
+
+    explodeFirework(x, y, z, pal) {
+        const proj = this.project(x, y, z);
+        const pan = proj ? ((proj.sx / this.w) * 2 - 1) : 0;
+        const depthNorm = proj ? proj.depthNorm : 0.5;
+        audioMgr.playFireworkBoom(depthNorm, pan);
+
+        this.flashes.push({ x, y, z, r: 95, life: 0, maxLife: 0.22, color: pal[0] });
+
+        const isWillow = Math.random() < 0.35;
+        const count = isWillow ? 68 : 84;
+        const baseSpeed = isWillow ? (185 + Math.random() * 55) : (220 + Math.random() * 75);
+        const goldenRatio = (1 + Math.sqrt(5)) / 2;
+
+        for (let i = 0; i < count; i++) {
+            const t = i / count;
+            const inc = Math.acos(1 - 2 * t);
+            const az = (2 * Math.PI * i) / goldenRatio + (Math.random() - 0.5) * 0.12;
+            const spd = baseSpeed * (0.82 + Math.random() * 0.32);
+            this.sparks.push({
+                x, y, z,
+                vx: Math.sin(inc) * Math.cos(az) * spd,
+                vy: Math.cos(inc) * spd,
+                vz: Math.sin(inc) * Math.sin(az) * spd,
+                drag: isWillow ? 0.945 : 0.955,
+                gravity: isWillow ? 165 : 135,
+                life: 0,
+                maxLife: (isWillow ? 1.15 : 0.92) + Math.random() * 0.35,
+                size: isWillow ? 2.4 : 2.8,
+                pal,
+                twinkle: Math.random() < 0.55,
+                trail: []
+            });
+        }
+
+        for (let i = 0; i < 24; i++) {
+            const inc = Math.acos(1 - 2 * ((i + 0.5) / 24));
+            const az = i * 2.39996;
+            const spd = baseSpeed * 0.46;
+            this.sparks.push({
+                x, y, z,
+                vx: Math.sin(inc) * Math.cos(az) * spd,
+                vy: Math.cos(inc) * spd,
+                vz: Math.sin(inc) * Math.sin(az) * spd,
+                drag: 0.94,
+                gravity: 110,
+                life: 0,
+                maxLife: 0.72 + Math.random() * 0.2,
+                size: 2.2,
+                pal: ['#ffffff', '#ffe57f', '#ff9e2c'],
+                twinkle: true,
+                trail: []
+            });
+        }
+    }
+
+    spawnFirecrackerString(side = -1) {
+        const count = 12;
+        const baseX = side * Math.min(this.w * 0.36, 175) + (Math.random() - 0.5) * 26;
+        const baseZ = -180 + Math.random() * 140;
+        const bottomY = this.h * 0.28;
+        const topY = -this.h * 0.26;
+        for (let i = 0; i < count; i++) {
+            const ratio = i / (count - 1);
+            this.crackerQueue.push({
+                delay: i * 0.068,
+                x: baseX + Math.sin(ratio * Math.PI * 3) * 14,
+                y: bottomY + (topY - bottomY) * ratio,
+                z: baseZ + Math.cos(ratio * Math.PI * 2) * 18,
+                side
+            });
+        }
+    }
+
+    detonateCracker(x, y, z, side) {
+        audioMgr.playFirecrackerPop(side * 0.55, 0.85);
+        this.flashes.push({ x, y, z, r: 44, life: 0, maxLife: 0.11, color: '#fff4cc' });
+
+        for (let i = 0; i < 16; i++) {
+            const a = Math.random() * Math.PI * 2;
+            const elev = (Math.random() - 0.4) * Math.PI;
+            const spd = 120 + Math.random() * 190;
+            this.sparks.push({
+                x, y, z,
+                vx: Math.cos(a) * Math.cos(elev) * spd,
+                vy: Math.sin(elev) * spd - 30,
+                vz: Math.sin(a) * Math.cos(elev) * spd,
+                drag: 0.91,
+                gravity: 260,
+                life: 0,
+                maxLife: 0.26 + Math.random() * 0.18,
+                size: 2.2,
+                pal: ['#fffbe6', '#ffae34', '#ff3b30'],
+                twinkle: false,
+                trail: []
+            });
+        }
+
+        for (let i = 0; i < 5; i++) {
+            this.confetti.push({
+                x, y, z,
+                vx: (Math.random() - 0.5) * 130,
+                vy: -40 - Math.random() * 90,
+                vz: (Math.random() - 0.5) * 130,
+                rot: Math.random() * Math.PI * 2,
+                vRot: (Math.random() - 0.5) * 12,
+                flip: Math.random() * Math.PI * 2,
+                vFlip: 8 + Math.random() * 10,
+                w: 7 + Math.random() * 4,
+                h: 4 + Math.random() * 3,
+                life: 0,
+                maxLife: 1.4 + Math.random() * 0.6
+            });
+        }
+    }
+
+    start() {
+        this.resize();
+        this.rockets = [];
+        this.sparks = [];
+        this.flashes = [];
+        this.confetti = [];
+        this.crackerQueue = [];
+        this.active = true;
+        this.lastFrameTime = performance.now();
+        this.nextRocketTimer = 0.28;
+        this.nextStringTimer = 1.65;
+
+        this.spawnFirecrackerString(-1);
+        this.spawnFirecrackerString(1);
+        this.launchRocket({ x: -95, y: -this.h * 0.22, z: -80 });
+        this.launchRocket({ x: 105, y: -this.h * 0.25, z: 60 });
+        setTimeout(() => { if (this.active) this.launchRocket({ x: 0, y: -this.h * 0.28, z: -140 }); }, 180);
+
+        if (!this.rafId) {
+            this.rafId = requestAnimationFrame((t) => this.loop(t));
+        }
+    }
+
+    stop() {
+        this.active = false;
+        if (this.rafId) {
+            cancelAnimationFrame(this.rafId);
+            this.rafId = null;
+        }
+        this.rockets = [];
+        this.sparks = [];
+        this.flashes = [];
+        this.confetti = [];
+        this.crackerQueue = [];
+        this.ctx.clearRect(0, 0, this.w, this.h);
+    }
+
+    loop(now) {
+        if (!this.active) {
+            this.rafId = null;
+            return;
+        }
+        const dt = Math.min(0.033, Math.max(0.008, (now - this.lastFrameTime) / 1000));
+        this.lastFrameTime = now;
+
+        this.nextRocketTimer -= dt;
+        if (this.nextRocketTimer <= 0) {
+            this.launchRocket();
+            if (Math.random() < 0.35) this.launchRocket();
+            this.nextRocketTimer = 0.65 + Math.random() * 0.65;
+        }
+
+        this.nextStringTimer -= dt;
+        if (this.nextStringTimer <= 0) {
+            this.spawnFirecrackerString(Math.random() < 0.5 ? -1 : 1);
+            this.nextStringTimer = 2.2 + Math.random() * 1.4;
+        }
+
+        for (let i = this.crackerQueue.length - 1; i >= 0; i--) {
+            const item = this.crackerQueue[i];
+            item.delay -= dt;
+            if (item.delay <= 0) {
+                this.detonateCracker(item.x, item.y, item.z, item.side);
+                this.crackerQueue.splice(i, 1);
+            }
+        }
+
+        const ctx = this.ctx;
+        ctx.clearRect(0, 0, this.w, this.h);
+
+        for (let i = this.flashes.length - 1; i >= 0; i--) {
+            const f = this.flashes[i];
+            f.life += dt;
+            if (f.life >= f.maxLife) { this.flashes.splice(i, 1); continue; }
+            const p = this.project(f.x, f.y, f.z);
+            if (!p) continue;
+            const ratio = 1 - f.life / f.maxLife;
+            const radius = f.r * p.scale * (0.6 + (1 - ratio) * 0.8);
+            const grad = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, radius);
+            grad.addColorStop(0, f.color);
+            grad.addColorStop(0.35, 'rgba(255, 195, 75, ' + (ratio * 0.55).toFixed(3) + ')');
+            grad.addColorStop(1, 'rgba(255, 80, 30, 0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(p.sx, p.sy, radius, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        for (let i = this.rockets.length - 1; i >= 0; i--) {
+            const r = this.rockets[i];
+            r.life += dt;
+            r.trail.push({ x: r.x, y: r.y, z: r.z });
+            if (r.trail.length > 8) r.trail.shift();
+            r.x += r.vx * dt;
+            r.y += r.vy * dt;
+            r.z += r.vz * dt;
+            r.vy += r.gravity * dt;
+
+            if (r.life >= r.maxLife) {
+                this.explodeFirework(r.x, r.y, r.z, r.pal);
+                this.rockets.splice(i, 1);
+                continue;
+            }
+            const p = this.project(r.x, r.y, r.z);
+            if (!p) continue;
+            if (r.trail.length > 1) {
+                const p0 = this.project(r.trail[0].x, r.trail[0].y, r.trail[0].z);
+                if (p0) {
+                    ctx.strokeStyle = 'rgba(255, 224, 130, 0.75)';
+                    ctx.lineWidth = Math.max(1.2, 2.6 * p.scale);
+                    ctx.beginPath();
+                    ctx.moveTo(p0.sx, p0.sy);
+                    ctx.lineTo(p.sx, p.sy);
+                    ctx.stroke();
+                }
+            }
+            ctx.fillStyle = '#fff9db';
+            ctx.beginPath();
+            ctx.arc(p.sx, p.sy, Math.max(1.5, 3.0 * p.scale), 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        for (let i = this.sparks.length - 1; i >= 0; i--) {
+            const s = this.sparks[i];
+            s.life += dt;
+            if (s.life >= s.maxLife) { this.sparks.splice(i, 1); continue; }
+
+            s.trail.push({ x: s.x, y: s.y, z: s.z });
+            if (s.trail.length > 6) s.trail.shift();
+
+            const dragPow = Math.pow(s.drag, dt * 60);
+            s.vx *= dragPow;
+            s.vy = s.vy * dragPow + s.gravity * dt;
+            s.vz *= dragPow;
+            s.x += s.vx * dt;
+            s.y += s.vy * dt;
+            s.z += s.vz * dt;
+
+            const p = this.project(s.x, s.y, s.z);
+            if (!p) continue;
+            const progress = s.life / s.maxLife;
+            let alpha = progress < 0.7 ? 1 : (1 - (progress - 0.7) / 0.3);
+            if (s.twinkle && progress > 0.45) {
+                alpha *= 0.45 + 0.55 * Math.sin(s.life * 48 + i);
+            }
+            alpha *= (1 - p.depthNorm * 0.35);
+            if (alpha <= 0.02) continue;
+
+            const color = progress < 0.2 ? s.pal[0] : (progress < 0.65 ? s.pal[1] : s.pal[2]);
+            ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+
+            if (s.trail.length > 1) {
+                const tailPt = this.project(s.trail[0].x, s.trail[0].y, s.trail[0].z);
+                if (tailPt) {
+                    ctx.strokeStyle = color;
+                    ctx.lineWidth = Math.max(0.8, s.size * p.scale * (1 - progress * 0.45));
+                    ctx.lineCap = 'round';
+                    ctx.beginPath();
+                    ctx.moveTo(tailPt.sx, tailPt.sy);
+                    ctx.lineTo(p.sx, p.sy);
+                    ctx.stroke();
+                }
+            }
+            ctx.fillStyle = s.pal[0];
+            ctx.beginPath();
+            ctx.arc(p.sx, p.sy, Math.max(0.7, s.size * 0.58 * p.scale), 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        for (let i = this.confetti.length - 1; i >= 0; i--) {
+            const c = this.confetti[i];
+            c.life += dt;
+            if (c.life >= c.maxLife) { this.confetti.splice(i, 1); continue; }
+            c.vx *= 0.96;
+            c.vz *= 0.96;
+            c.vy += 125 * dt;
+            c.x += (c.vx + Math.sin(c.life * 6 + i) * 28) * dt;
+            c.y += c.vy * dt;
+            c.z += c.vz * dt;
+            c.rot += c.vRot * dt;
+            c.flip += c.vFlip * dt;
+
+            const p = this.project(c.x, c.y, c.z);
+            if (!p) continue;
+            const alpha = Math.max(0, 1 - c.life / c.maxLife);
+            ctx.save();
+            ctx.globalAlpha = alpha * 0.9;
+            ctx.translate(p.sx, p.sy);
+            ctx.rotate(c.rot);
+            ctx.scale(1, Math.max(0.2, Math.abs(Math.cos(c.flip))));
+            ctx.fillStyle = i % 3 === 0 ? '#f3cb46' : '#e62e25';
+            ctx.fillRect(-c.w * 0.5 * p.scale, -c.h * 0.5 * p.scale, c.w * p.scale, c.h * p.scale);
+            ctx.restore();
+        }
+
+        ctx.globalAlpha = 1;
+        this.rafId = requestAnimationFrame((t) => this.loop(t));
+    }
+}
+
+const fireworksFX = new SpatialFireworksSystem();
 const game = new GoatPuzzleGame();
 </script>
 </body>
