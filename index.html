@@ -33,7 +33,6 @@
         .subtitle { font-size: 11px; color: #cbb89d; margin: 5px 0 2px 0; letter-spacing: 1px; }
         .author { margin: 0; font-size: 11px; color: #f3cb46; letter-spacing: 1px; }
 
-        /* 原图6色指示点 */
         .color-legend { display: flex; gap: 6px; margin-top: 8px; }
         .legend-dot {
             width: 10px; height: 10px; border-radius: 3px;
@@ -46,12 +45,53 @@
             border: 1px solid rgba(243, 203, 70, 0.35);
             border-radius: 10px; background: rgba(24, 16, 14, 0.78);
             backdrop-filter: blur(8px);
+            transition: border-color 0.2s;
+        }
+        #stats-box.stealth-ack {
+            border-color: rgba(243, 203, 70, 0.85);
         }
         #timer-display {
             color: #f3cb46; font-size: 20px; font-weight: bold;
             font-variant-numeric: tabular-nums; letter-spacing: 1px;
         }
         #step-display { color: #d6c5ae; font-size: 12px; margin-top: 2px; }
+
+        /* 右上角空白及计时器区域的隐形触发热区（录屏完全不可见） */
+        #secret-turing-zone {
+            position: fixed;
+            top: 0; right: 0;
+            width: 138px; height: 138px;
+            z-index: 45;
+            background: transparent;
+            border: none;
+            outline: none;
+            opacity: 0;
+            pointer-events: auto;
+        }
+
+        /* 模拟安卓系统“显示点按操作反馈”的极淡触控圆点 */
+        #turing-touch-dot {
+            position: fixed;
+            left: 0; top: 0;
+            width: 34px; height: 34px;
+            margin-left: -17px; margin-top: -17px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(255,255,255,0.42) 0%, rgba(255,255,255,0.14) 65%, rgba(255,255,255,0) 100%);
+            border: 1.5px solid rgba(255, 255, 255, 0.35);
+            pointer-events: none;
+            z-index: 48;
+            opacity: 0;
+            transform: translate3d(-100px, -100px, 0) scale(1);
+            transition: opacity 0.12s ease, transform 0.1s ease;
+        }
+        #turing-touch-dot.active {
+            opacity: 1;
+            transform: translate3d(var(--tx), var(--ty), 0) scale(0.86);
+        }
+        #turing-touch-dot.hovering {
+            opacity: 0.22;
+            transform: translate3d(var(--tx), var(--ty), 0) scale(1.05);
+        }
 
         #toast {
             position: absolute; top: 108px; left: 50%; transform: translateX(-50%);
@@ -164,6 +204,11 @@
         <div id="step-display">0 步</div>
     </div>
 
+    <!-- 右上角隐形偷摸点击热区 -->
+    <div id="secret-turing-zone" aria-hidden="true"></div>
+    <!-- 安卓触控圆点反馈 -->
+    <div id="turing-touch-dot" aria-hidden="true"></div>
+
     <div id="toast">拖动空白处旋转视角 · 点击方块拼合2027羊年六面图</div>
 
     <div id="victory-overlay">
@@ -272,12 +317,11 @@ class SoundEngine {
 }
 const audioMgr = new SoundEngine();
 
-/* 2. 1:1 六色萌羊贴图工厂（支持像素级原图自动裁切 + 1:1矢量插画兜底） */
+/* 2. 六色萌羊贴图工厂 */
 const SixColorTextureFactory = {
-    faceTiles: {}, // faceKey -> [row][col] THREE.CanvasTexture
+    faceTiles: {},
     innerTex: null,
 
-    // 原图 20087.jpg 的 6 个色块精确定义（与你图片位置、底色完全对应）
     SPECS: [
         { face: 'F', row: 0, col: 0, bg: '#c7322e', name: '2027吉' },
         { face: 'L', row: 0, col: 1, bg: '#ef8633', name: '大吉' },
@@ -295,7 +339,6 @@ const SixColorTextureFactory = {
         });
     },
 
-    // 自动探测 20087.jpg 中 2x3 圆角方卡的精确区域并 1:1 裁切
     applySpriteSheet(img, onDone) {
         const W = img.naturalWidth || img.width;
         const H = img.naturalHeight || img.height;
@@ -310,7 +353,6 @@ const SixColorTextureFactory = {
             return imgData[idx] < 248 || imgData[idx + 1] < 246 || imgData[idx + 2] < 242;
         };
 
-        // 找水平 3 列与垂直 2 行的非白区域区间
         const findSegments = (len, scanFn) => {
             const segs = [];
             let inSeg = false, start = 0;
@@ -348,7 +390,6 @@ const SixColorTextureFactory = {
                 [x0, x1] = colSegs[spec.col];
                 [y0, y1] = rowSegs[spec.row];
             } else {
-                // 标准 20087.jpg 比例坐标兜底
                 const colStarts = [0.037, 0.354, 0.671];
                 const rowStarts = [0.181, 0.527];
                 const sizeRatio = 0.292;
@@ -363,14 +404,12 @@ const SixColorTextureFactory = {
             cardCanvas.width = S; cardCanvas.height = S;
             const cctx = cardCanvas.getContext('2d');
 
-            // 先用该面精确底色铺满画布，消除原图圆角卡片四角的白边三角形
             const sampleX = Math.min(W - 1, x0 + Math.round((x1 - x0) * 0.12));
             const sampleY = Math.min(H - 1, y0 + Math.round((y1 - y0) * 0.12));
             const sIdx = (sampleY * W + sampleX) * 4;
             cctx.fillStyle = `rgb(${imgData[sIdx]}, ${imgData[sIdx+1]}, ${imgData[sIdx+2]})`;
             cctx.fillRect(0, 0, S, S);
 
-            // 略微向内收 0.8% 裁切掉最外圈 1px 抗锯齿白边
             const padX = (x1 - x0) * 0.008;
             const padY = (y1 - y0) * 0.008;
             cctx.drawImage(
@@ -400,7 +439,6 @@ const SixColorTextureFactory = {
         return new THREE.CanvasTexture(c);
     },
 
-    // 将 1536x1536 整面图切分为 3x3 贴图并添加细腻拼块暗线
     sliceTo3x3(masterCanvas) {
         const tileSize = 512;
         const grid = [];
@@ -415,7 +453,6 @@ const SixColorTextureFactory = {
                     c * tileSize, r * tileSize, tileSize, tileSize,
                     0, 0, tileSize, tileSize
                 );
-                // 还原原图中细腻的 3x3 拼缝分割线感
                 tctx.strokeStyle = 'rgba(75, 45, 30, 0.16)';
                 tctx.lineWidth = 4;
                 tctx.strokeRect(2, 2, tileSize - 4, tileSize - 4);
@@ -430,7 +467,6 @@ const SixColorTextureFactory = {
         return grid;
     },
 
-    /* 以下是 1:1 复刻原图 20087.jpg 风格的内置矢量精绘引擎（无需外部图片即可高还原运行） */
     drawCuteSheep(ctx, cx, cy, scale, pose = 'stand') {
         ctx.save();
         ctx.translate(cx, cy);
@@ -445,9 +481,7 @@ const SixColorTextureFactory = {
         ctx.lineJoin = 'round';
         ctx.lineCap = 'round';
 
-        // 1. 双腿与棕色小蹄子
         if (pose === 'jump') {
-            // 左腿微曲，右腿欢快踢起
             this.drawLeg(ctx, -46, 145, -12, wool, outline);
             this.drawLeg(ctx, 56, 132, -38, wool, outline);
         } else {
@@ -455,8 +489,6 @@ const SixColorTextureFactory = {
             this.drawLeg(ctx, 45, 148, 0, wool, outline);
         }
 
-        // 2. 蓬松云朵身体
-        ctx.beginPath();
         const bodyPuffs = [
             [-95, 30, 46], [-102, 85, 48], [-70, 132, 46],
             [0, 145, 50], [70, 132, 46], [102, 85, 48], [95, 30, 46]
@@ -475,13 +507,11 @@ const SixColorTextureFactory = {
         ctx.fillStyle = wool;
         ctx.fill();
 
-        // 底部柔和阴影
         ctx.beginPath();
         ctx.ellipse(0, 125, 76, 26, 0, 0, Math.PI);
         ctx.fillStyle = woolShade;
         ctx.fill();
 
-        // 3. 左右下垂羊耳
         [-1, 1].forEach(dir => {
             ctx.save();
             ctx.scale(dir, 1);
@@ -496,7 +526,6 @@ const SixColorTextureFactory = {
             ctx.strokeStyle = outline;
             ctx.stroke();
 
-            // 耳内粉晕
             ctx.beginPath();
             ctx.ellipse(124, -48, 22, 10, -0.15, 0, Math.PI * 2);
             ctx.fillStyle = blush;
@@ -504,7 +533,6 @@ const SixColorTextureFactory = {
             ctx.restore();
         });
 
-        // 4. 头部毛发外圈 + 脸蛋
         const headPuffs = [
             [-75, -108, 34], [-40, -134, 38], [0, -142, 40],
             [40, -134, 38], [75, -108, 34], [-92, -62, 34],
@@ -520,7 +548,6 @@ const SixColorTextureFactory = {
             ctx.stroke();
         });
 
-        // 乖巧圆脸
         ctx.beginPath();
         ctx.ellipse(0, -52, 82, 66, 0, 0, Math.PI * 2);
         ctx.fillStyle = skin;
@@ -529,7 +556,6 @@ const SixColorTextureFactory = {
         ctx.strokeStyle = outline;
         ctx.stroke();
 
-        // 头顶三撮刘海卷毛
         [-36, 0, 36].forEach((lx, i) => {
             ctx.beginPath();
             ctx.arc(lx, -104 - (i === 1 ? 6 : 0), 26, 0, Math.PI);
@@ -540,9 +566,7 @@ const SixColorTextureFactory = {
             ctx.stroke();
         });
 
-        // 5. 表情（眼睛、腮红、小鼻嘴）
         if (pose === 'jump') {
-            // 欢喜面：弯弯笑眼 + 开心张嘴
             [-36, 36].forEach(ex => {
                 ctx.beginPath();
                 ctx.arc(ex, -56, 13, Math.PI * 1.12, Math.PI * 1.88);
@@ -558,7 +582,6 @@ const SixColorTextureFactory = {
             ctx.strokeStyle = outline;
             ctx.stroke();
         } else {
-            // 乌黑豆豆眼 + 白色高光点
             [-36, 36].forEach(ex => {
                 ctx.beginPath();
                 ctx.arc(ex, -54, 9.5, 0, Math.PI * 2);
@@ -569,7 +592,6 @@ const SixColorTextureFactory = {
                 ctx.fillStyle = '#fff';
                 ctx.fill();
             });
-            // 可爱小鼻头 + w 嘴型
             ctx.beginPath();
             ctx.moveTo(-6, -42); ctx.lineTo(6, -42); ctx.lineTo(0, -36); ctx.closePath();
             ctx.fillStyle = outline;
@@ -585,7 +607,6 @@ const SixColorTextureFactory = {
             ctx.stroke();
         }
 
-        // 椭圆粉嫩腮红
         [-54, 54].forEach(bx => {
             ctx.beginPath();
             ctx.ellipse(bx, -36, 15, 9, 0, 0, Math.PI * 2);
@@ -593,24 +614,19 @@ const SixColorTextureFactory = {
             ctx.fill();
         });
 
-        // 6. 双臂动作（按不同主题面匹配原图姿态）
         if (pose === 'jump') {
             this.drawArm(ctx, -88, 35, -135, -18, wool, outline);
             this.drawArm(ctx, 88, 35, 135, -18, wool, outline);
         } else if (pose === 'hold') {
-            // 双手向胸前捧起（捧元宝 / 捧福字）
             this.drawArm(ctx, -84, 42, -32, 68, wool, outline);
             this.drawArm(ctx, 84, 42, 32, 68, wool, outline);
         } else if (pose === 'lantern') {
-            // 右手平举提灯笼
             this.drawArm(ctx, -86, 36, -135, 14, wool, outline);
             this.drawArm(ctx, 86, 42, 118, 92, wool, outline);
         } else if (pose === 'firecracker') {
-            // 右手持点香棒，左手举鞭炮
             this.drawArm(ctx, -84, 42, -45, 72, wool, outline);
             this.drawArm(ctx, 86, 36, 136, 14, wool, outline);
         } else {
-            // 自然下垂（大吉面）
             this.drawArm(ctx, -86, 42, -116, 96, wool, outline);
             this.drawArm(ctx, 86, 42, 116, 96, wool, outline);
         }
@@ -630,7 +646,6 @@ const SixColorTextureFactory = {
         ctx.fill();
         ctx.stroke();
 
-        // 棕色分趾小羊蹄
         ctx.fillStyle = '#8b5742';
         ctx.beginPath();
         ctx.roundRect(-16, 24, 32, 20, 8);
@@ -667,7 +682,6 @@ const SixColorTextureFactory = {
         ctx.save();
         ctx.translate(cx, cy);
         const outline = '#5c3324';
-        // 元宝底座
         ctx.beginPath();
         ctx.moveTo(-76, -16);
         ctx.quadraticCurveTo(0, 12, 76, -16);
@@ -678,7 +692,6 @@ const SixColorTextureFactory = {
         ctx.lineWidth = 8;
         ctx.strokeStyle = outline;
         ctx.stroke();
-        // 元宝中间金锭凸起
         ctx.beginPath();
         ctx.ellipse(0, -14, 38, 22, 0, Math.PI, 0);
         ctx.fillStyle = '#ffe173';
@@ -728,7 +741,6 @@ const SixColorTextureFactory = {
         const ctx = c.getContext('2d');
 
         if (faceKey === 'F') {
-            // 1. 红面：2027 + 捧金元宝萌羊 + 祥云 + 吉
             ctx.fillStyle = '#c7322e';
             ctx.fillRect(0, 0, S, S);
             this.drawTopTitle(ctx, '2027', '#f6ebd9', 235, 146);
@@ -741,11 +753,9 @@ const SixColorTextureFactory = {
             this.drawTopTitle(ctx, '吉', '#f6ebd9', 1295, 152);
         }
         else if (faceKey === 'L') {
-            // 2. 橙面：大吉 + 萌羊 + 双橘子 + 星芒
             ctx.fillStyle = '#ef8633';
             ctx.fillRect(0, 0, S, S);
             this.drawTopTitle(ctx, '大吉', '#f6ebd9', 245, 148);
-            // 金黄星芒圆点
             [[325, 760, 44], [1230, 455, 38]].forEach(([sx, sy, sr]) => {
                 ctx.fillStyle = '#f8d262';
                 ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill();
@@ -758,7 +768,6 @@ const SixColorTextureFactory = {
                 ctx.closePath(); ctx.fill();
             });
             this.drawCuteSheep(ctx, 745, 795, 1.92, 'stand');
-            // 右下两颗大吉橘子
             [[925, 1085, 112], [1135, 1065, 116]].forEach(([ox, oy, orad]) => {
                 ctx.save();
                 ctx.translate(ox, oy);
@@ -766,21 +775,18 @@ const SixColorTextureFactory = {
                 ctx.strokeStyle = '#5c3324';
                 ctx.lineWidth = 8;
                 ctx.beginPath(); ctx.arc(0, 0, orad, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-                // 绿叶
                 ctx.fillStyle = '#3b8c42';
                 ctx.beginPath(); ctx.ellipse(26, -orad - 12, 42, 18, -0.45, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
                 ctx.restore();
             });
         }
         else if (faceKey === 'D') {
-            // 3. 黄面：羊年 + 提红灯笼萌羊 + 红梅
             ctx.fillStyle = '#f3cb46';
             ctx.fillRect(0, 0, S, S);
             this.drawTopTitle(ctx, '羊年', '#b93a2b', 245, 148);
             this.drawBlossom(ctx, 1190, 445, 68, '#c7322e', '#f6ebd9');
             this.drawBlossom(ctx, 310, 610, 62, '#c7322e', '#f6ebd9');
             this.drawCuteSheep(ctx, 815, 795, 1.92, 'lantern');
-            // 红金灯笼
             ctx.save();
             ctx.translate(545, 965);
             ctx.strokeStyle = '#5c3324';
@@ -791,7 +797,6 @@ const SixColorTextureFactory = {
             ctx.strokeStyle = '#f3cb46';
             ctx.lineWidth = 6;
             ctx.beginPath(); ctx.ellipse(0, 0, 48, 84, 0, 0, Math.PI * 2); ctx.stroke();
-            // 灯穗
             ctx.strokeStyle = '#c7322e';
             [-20, -7, 7, 20].forEach(tx => {
                 ctx.beginPath(); ctx.moveTo(tx, 88); ctx.lineTo(tx, 148); ctx.stroke();
@@ -799,19 +804,16 @@ const SixColorTextureFactory = {
             ctx.restore();
         }
         else if (faceKey === 'R') {
-            // 4. 绿面：贺岁 + 点鞭炮萌羊 + 青金线云
             ctx.fillStyle = '#33a368';
             ctx.fillRect(0, 0, S, S);
             this.drawTopTitle(ctx, '贺岁', '#f6ebd9', 245, 148);
             this.drawMiniCloud(ctx, 1210, 495, 1.35, 'rgba(246,235,217,0.18)', '#ebd39b');
             this.drawMiniCloud(ctx, 330, 1130, 1.35, 'rgba(246,235,217,0.18)', '#ebd39b');
             this.drawCuteSheep(ctx, 735, 795, 1.92, 'firecracker');
-            // 棕色点香棒
             ctx.save();
             ctx.strokeStyle = '#5c3324'; ctx.lineWidth = 14; ctx.lineCap = 'round';
             ctx.beginPath(); ctx.moveTo(575, 965); ctx.lineTo(745, 895); ctx.stroke();
             ctx.restore();
-            // 一串红鞭炮
             ctx.save();
             ctx.translate(1035, 815);
             ctx.strokeStyle = '#5c3324'; ctx.lineWidth = 8;
@@ -830,11 +832,9 @@ const SixColorTextureFactory = {
             ctx.restore();
         }
         else if (faceKey === 'B') {
-            // 5. 蓝面：福 + 捧斗方福字萌羊 + 双线回纹云
             ctx.fillStyle = '#2371b5';
             ctx.fillRect(0, 0, S, S);
             this.drawTopTitle(ctx, '福', '#f6ebd9', 245, 152);
-            // 蓝金回纹云
             [[1205, 515], [320, 1135]].forEach(([cx, cy]) => {
                 ctx.save();
                 ctx.translate(cx, cy);
@@ -850,7 +850,6 @@ const SixColorTextureFactory = {
                 ctx.restore();
             });
             this.drawCuteSheep(ctx, 768, 795, 1.92, 'hold');
-            // 菱形红金「福」斗方
             ctx.save();
             ctx.translate(768, 955);
             ctx.rotate(Math.PI / 4);
@@ -866,7 +865,6 @@ const SixColorTextureFactory = {
             ctx.restore();
         }
         else if (faceKey === 'U') {
-            // 6. 象牙白面：欢喜 + 跳跃开心萌羊 + 粉桃花
             ctx.fillStyle = '#f6f3eb';
             ctx.fillRect(0, 0, S, S);
             this.drawTopTitle(ctx, '欢喜', '#b93a2b', 245, 148);
@@ -880,7 +878,285 @@ const SixColorTextureFactory = {
     }
 };
 
-/* 3. 3D 滑块核心引擎 */
+/* 3. 图灵拟人演示控制器（模拟真实人类观察旋转、贝塞尔手指移动与点按） */
+class TuringHumanDemonstrator {
+    constructor(game) {
+        this.game = game;
+        this.isRunning = false;
+        this.runToken = 0;
+        this.dotEl = document.getElementById('turing-touch-dot');
+        this.fingerX = window.innerWidth * 0.65;
+        this.fingerY = window.innerHeight * 0.72;
+    }
+
+    rand(min, max) {
+        return min + Math.random() * (max - min);
+    }
+
+    gaussian(mean = 0, std = 1) {
+        const u = 1 - Math.random();
+        const v = Math.random();
+        return mean + std * Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+    }
+
+    sleep(ms, token) {
+        return new Promise(resolve => {
+            if (token !== this.runToken || !this.isRunning) return resolve(false);
+            setTimeout(() => resolve(token === this.runToken && this.isRunning), ms);
+        });
+    }
+
+    setFingerPos(x, y, mode = 'hovering') {
+        this.fingerX = x;
+        this.fingerY = y;
+        this.dotEl.style.setProperty('--tx', `${x.toFixed(1)}px`);
+        this.dotEl.style.setProperty('--ty', `${y.toFixed(1)}px`);
+        this.dotEl.className = mode;
+    }
+
+    hideFinger() {
+        this.dotEl.className = '';
+    }
+
+    // 菲茨定律 + 三次贝塞尔曲线移动虚拟手指
+    moveFingerBezier(toX, toY, token, isTouching = false) {
+        return new Promise(resolve => {
+            if (token !== this.runToken || !this.isRunning) return resolve(false);
+            const fromX = this.fingerX;
+            const fromY = this.fingerY;
+            const dist = Math.hypot(toX - fromX, toY - fromY);
+
+            // 距离越长耗时越久，符合人类肌肉运动规律
+            const duration = Math.min(480, Math.max(150, 140 + dist * 0.55 + this.rand(-25, 35)));
+
+            // 生成微弧控制点（模拟手腕弧线轨迹）
+            const midX = (fromX + toX) * 0.5;
+            const midY = (fromY + toY) * 0.5;
+            const nx = -(toY - fromY) / (dist || 1);
+            const ny = (toX - fromX) / (dist || 1);
+            const arcOffset = this.gaussian(0, Math.min(28, dist * 0.14));
+            const ctrlX = midX + nx * arcOffset;
+            const ctrlY = midY + ny * arcOffset;
+
+            const startT = performance.now();
+            const step = (now) => {
+                if (token !== this.runToken || !this.isRunning) return resolve(false);
+                let t = Math.min(1, (now - startT) / duration);
+                // 人类动作缓入缓出曲线
+                const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+                const inv = 1 - ease;
+                const curX = inv * inv * fromX + 2 * inv * ease * ctrlX + ease * ease * toX;
+                const curY = inv * inv * fromY + 2 * inv * ease * ctrlY + ease * ease * toY;
+
+                this.setFingerPos(curX, curY, isTouching ? 'active' : 'hovering');
+
+                if (t < 1) {
+                    requestAnimationFrame(step);
+                } else {
+                    resolve(true);
+                }
+            };
+            requestAnimationFrame(step);
+        });
+    }
+
+    // 计算某方块与当前空位在 3D 空间中的朝向，判断是否需要拖动旋转观察
+    getFocusDirection(targetPos, gapPos) {
+        const mid = targetPos.clone().add(gapPos).multiplyScalar(0.5);
+        if (mid.lengthSq() < 0.001) return new THREE.Vector3(0, 0, 1);
+        return mid.normalize();
+    }
+
+    // 模拟真实人类“拖动空白处旋转观察魔方”
+    dragToObserve(desiredDir, token) {
+        return new Promise(resolve => {
+            if (token !== this.runToken || !this.isRunning) return resolve(false);
+
+            const cam = this.game.camera;
+            const radius = cam.position.length();
+            const startDir = cam.position.clone().normalize();
+
+            // 添加±7度人类视角停靠误差，避免每次停在死板的几何中心
+            const jitterAxis = new THREE.Vector3(this.rand(-1, 1), this.rand(-1, 1), this.rand(-1, 1)).normalize();
+            const goalDir = desiredDir.clone().applyAxisAngle(jitterAxis, this.rand(0.04, 0.13)).normalize();
+
+            // 计算屏幕上的合理手指起止滑动位置（与三维旋转方向物理同步）
+            const camRight = new THREE.Vector3().crossVectors(cam.up, startDir).normalize();
+            const camUp = new THREE.Vector3().crossVectors(startDir, camRight).normalize();
+            const dRight = goalDir.dot(camRight) - startDir.dot(camRight);
+            const dUp = goalDir.dot(camUp) - startDir.dot(camUp);
+
+            const W = window.innerWidth;
+            const H = window.innerHeight;
+            // 在偏下方拇指舒适区发起拖动
+            const dragStartX = W * 0.5 + this.rand(-40, 40) + (dRight > 0 ? 55 : -55);
+            const dragStartY = H * 0.68 + this.rand(-25, 25);
+            const swipeScale = Math.min(W, H) * 0.42;
+            const dragEndX = Math.max(40, Math.min(W - 40, dragStartX - dRight * swipeScale));
+            const dragEndY = Math.max(120, Math.min(H - 110, dragStartY + dUp * swipeScale));
+
+            (async () => {
+                // 先把手指移动到起滑点
+                const ok1 = await this.moveFingerBezier(dragStartX, dragStartY, token, false);
+                if (!ok1) return resolve(false);
+
+                // 手指按下触屏
+                this.setFingerPos(dragStartX, dragStartY, 'active');
+                const ok2 = await this.sleep(this.rand(45, 85), token);
+                if (!ok2) return resolve(false);
+
+                // 同步驱动相机球面插值旋转与手指屏幕滑动
+                const rotDuration = this.rand(420, 680);
+                const startTime = performance.now();
+                const rotAxis = new THREE.Vector3().crossVectors(startDir, goalDir);
+                const totalAngle = startDir.angleTo(goalDir);
+                if (rotAxis.lengthSq() < 1e-6) rotAxis.set(0, 1, 0);
+                else rotAxis.normalize();
+
+                const animateDrag = (now) => {
+                    if (token !== this.runToken || !this.isRunning) return resolve(false);
+                    const p = Math.min(1, (now - startTime) / rotDuration);
+                    // 拟人滑动速度曲线：快速启动，末端柔和减速
+                    const ease = 1 - Math.pow(1 - p, 3);
+
+                    const curDir = startDir.clone().applyAxisAngle(rotAxis, totalAngle * ease).normalize();
+                    cam.position.copy(curDir).multiplyScalar(radius);
+
+                    // 保持 camera.up 自然正交，不发生翻滚眩晕
+                    const right = new THREE.Vector3().crossVectors(cam.up, curDir);
+                    if (right.lengthSq() > 1e-5) {
+                        right.normalize();
+                        cam.up.crossVectors(curDir, right).normalize();
+                    }
+                    cam.lookAt(0, 0, 0);
+
+                    const fx = dragStartX + (dragEndX - dragStartX) * ease + Math.sin(p * Math.PI) * 8;
+                    const fy = dragStartY + (dragEndY - dragStartY) * ease;
+                    this.setFingerPos(fx, fy, 'active');
+
+                    if (p < 1) {
+                        requestAnimationFrame(animateDrag);
+                    } else {
+                        // 抬起手指，模拟观察确认
+                        this.setFingerPos(fx, fy, 'hovering');
+                        setTimeout(() => resolve(token === this.runToken && this.isRunning), this.rand(120, 240));
+                    }
+                };
+                requestAnimationFrame(animateDrag);
+            })();
+        });
+    }
+
+    // 计算方块外表面的 2D 屏幕坐标
+    projectBlockToScreen(blk) {
+        const camDir = this.game.camera.position.clone().normalize();
+        // 往相机方向偏移 0.36 单元，精准落在可见外贴面上
+        const surfacePos = blk.mesh.position.clone().addScaledVector(camDir, 0.36);
+        surfacePos.project(this.game.camera);
+
+        const rawX = (surfacePos.x * 0.5 + 0.5) * window.innerWidth;
+        const rawY = (-surfacePos.y * 0.5 + 0.5) * window.innerHeight;
+
+        // 加入真实人类点击的高斯微偏差
+        return {
+            x: rawX + Math.max(-14, Math.min(14, this.gaussian(0, 6.5))),
+            y: rawY + Math.max(-14, Math.min(14, this.gaussian(0, 6.5)))
+        };
+    }
+
+    // 模拟真实手指点击滑动方块
+    async tapBlock(blk, token) {
+        const { x, y } = this.projectBlockToScreen(blk);
+        const moved = await this.moveFingerBezier(x, y, token, false);
+        if (!moved) return false;
+
+        // 手指触屏按下
+        this.setFingerPos(x, y, 'active');
+        const dwell = await this.sleep(this.rand(55, 110), token);
+        if (!dwell) return false;
+
+        // 抬手触发方块滑动
+        this.setFingerPos(x, y, 'hovering');
+        this.game.tryMove(blk, true);
+
+        // 等待方块滑动动画完成
+        await this.sleep(155, token);
+        return token === this.runToken && this.isRunning;
+    }
+
+    // 优化还原路径：消除人类或洗牌造成的往返冗余步
+    buildOptimizedPlan() {
+        const raw = this.game.solutionStack;
+        const cleaned = [];
+        for (const blk of raw) {
+            if (cleaned.length > 0 && cleaned[cleaned.length - 1] === blk) {
+                cleaned.pop();
+            } else {
+                cleaned.push(blk);
+            }
+        }
+        return cleaned.reverse();
+    }
+
+    async start() {
+        if (this.isRunning) {
+            this.stop();
+            return;
+        }
+        if (this.game.animating || this.game.isPeeking) return;
+
+        // 若当前尚未打乱，先自动静默打乱再进入拟人演示
+        if (this.game.solutionStack.length === 0) {
+            this.game.shuffleInstant(24);
+        }
+
+        this.isRunning = true;
+        const token = ++this.runToken;
+        let lastDesiredDir = null;
+
+        // 模拟刚开始看题时的思考停顿
+        if (!(await this.sleep(this.rand(350, 620), token))) return;
+
+        while (this.isRunning && token === this.runToken) {
+            const plan = this.buildOptimizedPlan();
+            if (plan.length === 0) break;
+
+            const nextBlk = plan[0];
+            const desiredDir = this.getFocusDirection(nextBlk.mesh.position, this.game.gap);
+            const camDir = this.game.camera.position.clone().normalize();
+            const visibilityDot = camDir.dot(desiredDir);
+
+            // 若目标方块在侧面或背面（夹角超过 ~52度），先拟人拖动旋转观察
+            if (visibilityDot < 0.62) {
+                const okRot = await this.dragToObserve(desiredDir, token);
+                if (!okRot) break;
+            } else if (lastDesiredDir && lastDesiredDir.dot(desiredDir) < 0.5) {
+                // 跨面切换操作时，加入人类视觉搜寻停顿
+                if (!(await this.sleep(this.rand(260, 520), token))) break;
+            }
+
+            lastDesiredDir = desiredDir;
+
+            const okTap = await this.tapBlock(nextBlk, token);
+            if (!okTap) break;
+
+            // 同面连击较快，偶发短暂停顿思考
+            const isBurst = Math.random() < 0.65;
+            const pauseMs = isBurst ? this.rand(120, 260) : this.rand(320, 620);
+            if (!(await this.sleep(pauseMs, token))) break;
+        }
+
+        this.stop();
+    }
+
+    stop() {
+        this.isRunning = false;
+        this.runToken++;
+        this.hideFinger();
+    }
+}
+
+/* 4. 3D 滑块核心引擎 */
 class GoatPuzzleGame {
     constructor() {
         this.scene = new THREE.Scene();
@@ -892,6 +1168,7 @@ class GoatPuzzleGame {
         this.moveCount = 0;
         this.hasShuffled = false;
         this.isPeeking = false;
+        this.solutionStack = []; // 记录还原所需的反向操作栈
 
         this.timerDisplay = document.getElementById('timer-display');
         this.stepDisplay = document.getElementById('step-display');
@@ -904,10 +1181,9 @@ class GoatPuzzleGame {
         this.renderer.setSize(window.innerWidth, window.innerHeight);
         this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
         this.renderer.outputEncoding = THREE.sRGBEncoding;
-        this.renderer.toneMapping = THREE.NoToneMapping; // 保持6色1:1原始色值不偏色
+        this.renderer.toneMapping = THREE.NoToneMapping;
         document.body.appendChild(this.renderer.domElement);
 
-        // 均匀柔光棚拍布光，保证象牙白(#f6f3eb)和鎏金黄(#f3cb46)1:1通透还原
         this.scene.add(new THREE.AmbientLight(0xffffff, 0.88));
         const keyLight = new THREE.DirectionalLight(0xffffff, 0.28);
         keyLight.position.set(6, 10, 8);
@@ -938,12 +1214,13 @@ class GoatPuzzleGame {
         });
 
         this.initLevel();
+        this.turingDemo = new TuringHumanDemonstrator(this);
         this.tryAutoLoadSheet();
 
         this.raycaster = new THREE.Raycaster();
         this.mouse = new THREE.Vector2();
         this.setupEvents();
-        this.showToast('拖动空白旋转视角 · 可直接点【乱阵】或【贴原图】', 4000);
+        this.showToast('拖动空白旋转视角 · 可直接点【乱阵】开始挑战', 3600);
 
         window.addEventListener('resize', () => {
             this.camera.aspect = window.innerWidth / window.innerHeight;
@@ -955,14 +1232,12 @@ class GoatPuzzleGame {
         this.animate();
     }
 
-    // 若同目录下存在 20087.jpg，自动加载实现 100% 像素级原图贴图
     tryAutoLoadSheet() {
         const img = new Image();
         img.crossOrigin = 'anonymous';
         img.onload = () => {
             SixColorTextureFactory.applySpriteSheet(img, () => {
                 this.refreshBlockMaterials();
-                this.showToast('已自动加载 20087.jpg 1:1 原图贴图！', 3000);
             });
         };
         img.src = './20087.jpg';
@@ -975,7 +1250,8 @@ class GoatPuzzleGame {
         });
     }
 
-    showToast(msg, duration = 2600) {
+    showToast(msg, duration = 2400) {
+        if (this.turingDemo && this.turingDemo.isRunning) return; // 录屏演示期间不弹提示条
         this.toastEl.textContent = msg;
         this.toastEl.classList.add('show');
         clearTimeout(this.toastTimer);
@@ -992,15 +1268,53 @@ class GoatPuzzleGame {
     }
 
     setupEvents() {
+        // 右上角隐形触发热区监听
+        const secretZone = document.getElementById('secret-turing-zone');
+        let secretDownPos = null;
+        let secretDownTime = 0;
+
+        secretZone.addEventListener('pointerdown', (e) => {
+            e.stopPropagation();
+            secretDownPos = { x: e.clientX, y: e.clientY };
+            secretDownTime = performance.now();
+        });
+
+        secretZone.addEventListener('pointerup', (e) => {
+            e.stopPropagation();
+            if (!secretDownPos) return;
+            const moveDist = Math.hypot(e.clientX - secretDownPos.x, e.clientY - secretDownPos.y);
+            const holdTime = performance.now() - secretDownTime;
+            secretDownPos = null;
+
+            if (moveDist < 10 && holdTime < 450) {
+                // 仅手机微震动 + 计时框极短暂微亮反馈给自己确认，录屏几乎不可察觉
+                if (navigator.vibrate) navigator.vibrate(18);
+                const box = document.getElementById('stats-box');
+                box.classList.add('stealth-ack');
+                setTimeout(() => box.classList.remove('stealth-ack'), 180);
+
+                this.toastEl.classList.remove('show');
+                this.turingDemo.start();
+            }
+        });
+
         window.addEventListener('pointerdown', (e) => {
+            if (e.target.id === 'secret-turing-zone') return;
+            // 若演示期间用户主动触碰屏幕，自动让出控制权
+            if (this.turingDemo && this.turingDemo.isRunning) {
+                this.turingDemo.stop();
+            }
             this.isDragging = false;
             this.startMouse.set(e.clientX, e.clientY);
         });
+
         window.addEventListener('pointermove', (e) => {
             const dist = Math.hypot(e.clientX - this.startMouse.x, e.clientY - this.startMouse.y);
             if (dist > 6) this.isDragging = true;
         });
+
         window.addEventListener('pointerup', (e) => {
+            if (e.target.id === 'secret-turing-zone') return;
             if (this.isDragging || e.target.closest('button') || e.target.closest('#sound-menu')) {
                 this.isDragging = false;
                 return;
@@ -1008,7 +1322,6 @@ class GoatPuzzleGame {
             this.onClick(e);
         });
 
-        // 支持从手机相册选择 20087.jpg 实时 1:1 裁切上色
         document.getElementById('sheet-uploader').addEventListener('change', (e) => {
             const file = e.target.files[0];
             if (!file) return;
@@ -1018,7 +1331,7 @@ class GoatPuzzleGame {
                 img.onload = () => {
                     SixColorTextureFactory.applySpriteSheet(img, () => {
                         this.refreshBlockMaterials();
-                        this.showToast('原图6色已 1:1 贴合到魔方六面！', 3200);
+                        this.showToast('原图6色已 1:1 贴合到魔方六面！', 3000);
                     });
                 };
                 img.src = ev.target.result;
@@ -1026,10 +1339,10 @@ class GoatPuzzleGame {
             reader.readAsDataURL(file);
         });
 
-        // 长按原图偷看完整六面
         const peekBtn = document.getElementById('peek-btn');
         const startPeek = (e) => {
             e.stopPropagation();
+            if (this.turingDemo && this.turingDemo.isRunning) this.turingDemo.stop();
             if (this.animating || this.isPeeking) return;
             this.isPeeking = true;
             this.blocks.forEach(b => {
@@ -1073,6 +1386,7 @@ class GoatPuzzleGame {
     initLevel() {
         this.blocks.forEach(b => this.scene.remove(b.mesh));
         this.blocks = [];
+        this.solutionStack = [];
 
         const geo = new THREE.RoundedBoxGeometry(0.968, 0.968, 0.968, 4, 0.10);
 
@@ -1108,11 +1422,20 @@ class GoatPuzzleGame {
         const intersects = this.raycaster.intersectObjects(this.blocks.map(b => b.mesh));
         if (intersects.length > 0) {
             const blk = this.blocks.find(b => b.mesh === intersects[0].object);
-            if (blk) this.tryMove(blk);
+            if (blk) this.tryMove(blk, false);
         }
     }
 
-    tryMove(blk) {
+    recordMoveToStack(blk) {
+        const len = this.solutionStack.length;
+        if (len > 0 && this.solutionStack[len - 1] === blk) {
+            this.solutionStack.pop();
+        } else {
+            this.solutionStack.push(blk);
+        }
+    }
+
+    tryMove(blk, isAuto = false) {
         const dist = blk.mesh.position.distanceTo(this.gap);
         if (dist > 0.9 && dist < 1.1) {
             if (!this.isTiming) {
@@ -1121,6 +1444,7 @@ class GoatPuzzleGame {
             }
             this.moveCount++;
             this.updateStatsUI();
+            this.recordMoveToStack(blk);
 
             audioMgr.play();
             this.animating = true;
@@ -1136,7 +1460,7 @@ class GoatPuzzleGame {
                     this.checkWin();
                 })
                 .start();
-        } else {
+        } else if (!isAuto) {
             if (this.gap.length() < 0.1) {
                 this.showToast('空位在正中心！先点击任一面的【正中心块】即可滑动');
             } else {
@@ -1146,12 +1470,14 @@ class GoatPuzzleGame {
     }
 
     reset() {
+        if (this.turingDemo) this.turingDemo.stop();
         TWEEN.removeAll();
         this.animating = false;
         this.isPeeking = false;
         document.getElementById('victory-overlay').classList.remove('show');
         this.blocks.forEach(b => b.mesh.position.copy(b.solved));
         this.gap.set(0, 0, 0);
+        this.solutionStack = [];
 
         this.isTiming = false;
         this.elapsedTime = 0;
@@ -1164,13 +1490,33 @@ class GoatPuzzleGame {
         this.controls.reset();
     }
 
+    // 瞬间合法打乱（用于尚未打乱时直接触发隐形演示）
+    shuffleInstant(steps = 26) {
+        this.reset();
+        this.hasShuffled = true;
+        let lastBlock = null;
+        for (let i = 0; i < steps; i++) {
+            const neighbors = this.blocks.filter(b =>
+                b !== lastBlock && b.mesh.position.distanceTo(this.gap) < 1.1
+            );
+            if (neighbors.length > 0) {
+                const picked = neighbors[Math.floor(Math.random() * neighbors.length)];
+                const temp = this.gap.clone();
+                this.gap.copy(picked.mesh.position);
+                picked.mesh.position.copy(temp);
+                this.recordMoveToStack(picked);
+                lastBlock = picked;
+            }
+        }
+    }
+
     shuffle() {
         if (this.animating) return;
         this.reset();
         this.hasShuffled = true;
         this.showToast('已打乱！把六面 2027 萌羊拼回原样吧');
 
-        let steps = 36;
+        let steps = 32;
         let lastBlock = null;
         const run = () => {
             if (steps <= 0) return;
@@ -1182,6 +1528,7 @@ class GoatPuzzleGame {
                 const temp = this.gap.clone();
                 this.gap.copy(picked.mesh.position);
                 picked.mesh.position.copy(temp);
+                this.recordMoveToStack(picked);
                 lastBlock = picked;
             }
             steps--;
@@ -1194,8 +1541,10 @@ class GoatPuzzleGame {
         if (this.animating || !this.hasShuffled || this.moveCount === 0) return;
         const isSolved = this.blocks.every(b => b.mesh.position.distanceTo(b.solved) < 0.05);
         if (isSolved) {
+            if (this.turingDemo) this.turingDemo.stop();
             this.isTiming = false;
             this.hasShuffled = false;
+            this.solutionStack = [];
 
             const blessings = [
                 '2027 羊年大吉 · 贺岁纳福',
@@ -1221,7 +1570,10 @@ class GoatPuzzleGame {
             this.updateStatsUI();
         }
 
-        this.controls.update();
+        // 拟人演示拖动旋转相机期间，暂停 TrackballControls 的惯性覆写
+        if (!this.turingDemo || !this.turingDemo.isRunning) {
+            this.controls.update();
+        }
         this.renderer.render(this.scene, this.camera);
     }
 }
